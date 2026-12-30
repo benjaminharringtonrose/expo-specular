@@ -36,7 +36,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     clipsToBounds = true
 
     let scene = SCNScene()
-    scene.lightingEnvironment.contents = StudioEnvironment.image
+    scene.lightingEnvironment.contents = StudioEnvironment.makeImage()
     camera.projectionDirection = .vertical
     cameraNode.camera = camera
     scene.rootNode.addChildNode(cameraNode)
