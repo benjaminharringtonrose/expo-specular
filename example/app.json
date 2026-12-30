@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Specular Example",
+    "slug": "expo-specular-example",
+    "version": "1.0.0",
+    "scheme": "specular",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0b0d12",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.specular.example"
+    },
+    "android": {
+      "package": "dev.specular.example"
+    }
+  }
+}

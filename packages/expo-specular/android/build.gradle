@@ -1,0 +1,30 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+def packageJson = new groovy.json.JsonSlurper().parseText(file('../package.json').text)
+
+group = 'expo.modules.specular'
+version = packageJson.version
+
+android {
+  namespace "expo.modules.specular"
+  defaultConfig {
+    versionCode 1
+    versionName packageJson.version
+  }
+}
+
+dependencies {
+  // 1.76 and later need Kotlin 2.4, which is newer than the compiler in Expo 58.
+  def filament = '1.75.1'
+  implementation "com.google.android.filament:filament-android:$filament"
+  implementation "com.google.android.filament:gltfio-android:$filament"
+  implementation "com.google.android.filament:filament-utils-android:$filament"
+  implementation 'com.facebook.react:react-android'
+
+  testImplementation 'junit:junit:4.13.2'
+  // Android's own org.json only has stubs in unit tests.
+  testImplementation 'org.json:json:20250517'
+}

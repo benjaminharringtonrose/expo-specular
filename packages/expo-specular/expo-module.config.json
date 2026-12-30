@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["SpecularModule"] },
+  "android": { "modules": ["expo.modules.specular.SpecularModule"] }
+}

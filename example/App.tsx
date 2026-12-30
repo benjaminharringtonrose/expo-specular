@@ -1,0 +1,85 @@
+import { type SpecularPhase, SpecularView } from 'expo-specular';
+import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+const card = {
+  ios: require('./assets/card.usdz'),
+  android: require('./assets/card.glb'),
+};
+const phases: SpecularPhase[] = ['idle', 'spinning', 'flat'];
+
+export default function App() {
+  const [phase, setPhase] = useState<SpecularPhase>('idle');
+  const [name, setName] = useState('ADA LOVELACE');
+  const [status, setStatus] = useState('Loading');
+
+  return (
+    <View style={styles.screen}>
+      <StatusBar style="light" />
+      <Text style={styles.title}>expo-specular</Text>
+      <SpecularView
+        style={styles.card}
+        model={card}
+        name={name}
+        phase={phase}
+        onLoad={() => setStatus('Ready')}
+        onError={({ message }) => setStatus(message)}
+        onPhaseEnd={({ phase }) => setStatus(`Finished: ${phase}`)}
+      />
+      <Text style={styles.status}>{status}</Text>
+      <View style={styles.phases}>
+        {phases.map((item) => (
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            accessibilityState={{ selected: item === phase }}
+            onPress={() => {
+              setPhase(item);
+              setStatus(`Changing to ${item}`);
+            }}
+            style={[styles.phase, item === phase && styles.selected]}
+          >
+            <Text style={styles.phaseText}>{item}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <TextInput
+        accessibilityLabel="Name on the card"
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={26}
+        onChangeText={setName}
+        placeholder="Name on the card"
+        placeholderTextColor="#7d8596"
+        style={styles.input}
+        value={name}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#0b0d12', padding: 20, paddingTop: 80 },
+  title: { color: '#fff', fontSize: 28, fontWeight: '700' },
+  card: { height: 340 },
+  status: { color: '#aab2c5', textAlign: 'center', marginBottom: 20 },
+  phases: { flexDirection: 'row', gap: 8 },
+  phase: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#1a1f2b',
+  },
+  selected: { backgroundColor: '#2c5be0' },
+  phaseText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  input: {
+    marginTop: 12,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: '#1a1f2b',
+    color: '#fff',
+    fontSize: 16,
+  },
+});

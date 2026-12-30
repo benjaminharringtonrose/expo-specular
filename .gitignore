@@ -1,0 +1,23 @@
+node_modules/
+build/
+dist/
+coverage/
+.build/
+.swiftpm/
+.gradle/
+.expo/
+example/ios/
+example/android/
+expo-env.d.ts
+*.log
+*.tgz
+*.tsbuildinfo
+.DS_Store
+.env*
+!.env.example
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Copied from the root when packing
+packages/*/README.md
+packages/*/LICENSE

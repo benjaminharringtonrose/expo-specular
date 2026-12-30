@@ -1,0 +1,44 @@
+# expo-specular
+
+Expo module with a native 3D view: SceneKit on iOS, Filament on Android. JavaScript sends the
+model, the name and the phase. Everything that moves runs natively.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `packages/expo-specular/src/` | The React component. Turns a `model` into a file on the device |
+| `.../ios/`, `.../android/` | The native views. `Core` and `core` are the same logic in Swift and Kotlin |
+| `.../fixtures/motion.json` | Recorded motion that both copies must match |
+| `.../native-tests/ios/` | Swift package that tests `ios/Core` on a Mac. Not published |
+| `example/` | Expo app with a debit card. Needs a development build |
+| `scripts/make-card.mjs` | Builds the card as `.glb` and `.usdz` |
+
+## Commands
+
+```sh
+npm run check          # what CI runs for JavaScript
+npm run test:ios       # Swift core
+npm run test:android   # Kotlin core
+npm run lint:swift
+```
+
+The example reads `build/`, so run `npm run build` after changing `src/`.
+
+## Rules that are easy to break
+
+- **Change Swift and Kotlin together**, then `RECORD=1 npm run test:ios` if the motion should differ.
+- **iOS uses SceneKit, not RealityKit, on purpose.** RealityKit was tried first. With two `ARView`s
+  on screen, one often stays empty (seen on iOS 17, 18 and 26). `RealityRenderer` can crash in
+  `AssetManager::updateLoadRequests` when one view draws while another loads. Before going back, mount
+  and unmount three views twice a second for a minute.
+- **`Core` never imports SceneKit, Filament, UIKit or Android.** Its tests run without a device.
+- **Filament stays at 1.75.1** until Expo's Kotlin compiler can read Kotlin 2.4 libraries.
+- **Filament objects are only used on the main thread**, and destroyed in `SpecularView.destroy()`.
+- **The first `phase` is a starting point, not a transition.** It must not call `onPhaseEnd`.
+- **`flat` ends exactly at the front, without rounding errors**, because apps swap in a picture there.
+
+## Style
+
+Biome formats JavaScript and `swift format` formats Swift. Comments say why, not what. Text for users
+is plain and short, in sentence case. Add a changeset when users will notice a change.
