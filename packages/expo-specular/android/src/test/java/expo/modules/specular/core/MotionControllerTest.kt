@@ -44,6 +44,7 @@ class MotionControllerTest {
 
   private fun send(event: JSONObject, motion: MotionController) {
     if (event.has("phase")) motion.setPhase(MotionPhase.valueOf(event.getString("phase").uppercase()))
+    if (event.has("stay")) motion.staysPut = event.getBoolean("stay")
     if (event.optBoolean("begin")) motion.beginDrag()
     event.optJSONArray("drag")?.let { motion.drag(it.getDouble(0), it.getDouble(1)) }
     event.optJSONArray("end")?.let { motion.endDrag(it.getDouble(0), it.getDouble(1)) }

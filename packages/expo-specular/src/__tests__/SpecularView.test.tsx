@@ -37,6 +37,7 @@ if (Platform.OS === 'web') {
       spinSpeed: 90,
       fill: 0.8,
       gestureEnabled: true,
+      afterDrag: 'return',
     });
   });
 

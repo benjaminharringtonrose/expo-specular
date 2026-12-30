@@ -65,6 +65,7 @@ centered and fills the `fill` fraction of the view, so an image of the same size
 | `spinSpeed` | `number` | `90` | Degrees per second. Negative turns the other way. |
 | `fill` | `number` | `0.8` | How much of the view the front of the model fills, from 0 to 1. |
 | `gestureEnabled` | `boolean` | `true` | |
+| `afterDrag` | `'return' \| 'stay'` | `'return'` | While `idle`, a model that is let go turns to its front or back, or stays where it was left. |
 | `onLoad` | `() => void` | | The model is ready. |
 | `onError` | `({ message }) => void` | | |
 | `onPhaseEnd` | `({ phase }) => void` | | A transition has finished. |

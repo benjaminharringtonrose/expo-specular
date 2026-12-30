@@ -8,9 +8,33 @@ const card = {
   android: require('./assets/card.glb'),
 };
 const phases: SpecularPhase[] = ['idle', 'spinning', 'flat'];
+const dragEnds = ['return', 'stay'] as const;
+
+function Choices<T extends string>(props: {
+  options: readonly T[];
+  selected: T;
+  onSelect: (option: T) => void;
+}) {
+  return (
+    <View style={styles.choices}>
+      {props.options.map((option) => (
+        <Pressable
+          key={option}
+          accessibilityRole="button"
+          accessibilityState={{ selected: option === props.selected }}
+          onPress={() => props.onSelect(option)}
+          style={[styles.choice, option === props.selected && styles.selected]}
+        >
+          <Text style={styles.choiceText}>{option}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
 export default function App() {
   const [phase, setPhase] = useState<SpecularPhase>('idle');
+  const [afterDrag, setAfterDrag] = useState<(typeof dragEnds)[number]>('return');
   const [name, setName] = useState('ADA LOVELACE');
   const [status, setStatus] = useState('Loading');
 
@@ -23,27 +47,23 @@ export default function App() {
         model={card}
         name={name}
         phase={phase}
+        afterDrag={afterDrag}
         onLoad={() => setStatus('Ready')}
         onError={({ message }) => setStatus(message)}
         onPhaseEnd={({ phase }) => setStatus(`Finished: ${phase}`)}
       />
       <Text style={styles.status}>{status}</Text>
-      <View style={styles.phases}>
-        {phases.map((item) => (
-          <Pressable
-            key={item}
-            accessibilityRole="button"
-            accessibilityState={{ selected: item === phase }}
-            onPress={() => {
-              setPhase(item);
-              setStatus(`Changing to ${item}`);
-            }}
-            style={[styles.phase, item === phase && styles.selected]}
-          >
-            <Text style={styles.phaseText}>{item}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Choices
+        options={phases}
+        selected={phase}
+        onSelect={(next) => {
+          if (next === phase) return;
+          setPhase(next);
+          setStatus(`Changing to ${next}`);
+        }}
+      />
+      <Text style={styles.label}>After a drag while idle</Text>
+      <Choices options={dragEnds} selected={afterDrag} onSelect={setAfterDrag} />
       <TextInput
         accessibilityLabel="Name on the card"
         autoCapitalize="characters"
@@ -64,8 +84,8 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontSize: 28, fontWeight: '700' },
   card: { height: 340 },
   status: { color: '#aab2c5', textAlign: 'center', marginBottom: 20 },
-  phases: { flexDirection: 'row', gap: 8 },
-  phase: {
+  choices: { flexDirection: 'row', gap: 8 },
+  choice: {
     flex: 1,
     alignItems: 'center',
     paddingVertical: 14,
@@ -73,9 +93,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#1a1f2b',
   },
   selected: { backgroundColor: '#2c5be0' },
-  phaseText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  choiceText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  label: { color: '#aab2c5', marginTop: 16, marginBottom: 8 },
   input: {
-    marginTop: 12,
+    marginTop: 20,
     padding: 16,
     borderRadius: 12,
     backgroundColor: '#1a1f2b',

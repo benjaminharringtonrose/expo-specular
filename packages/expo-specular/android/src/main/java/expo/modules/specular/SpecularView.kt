@@ -71,6 +71,7 @@ class SpecularView(context: Context, appContext: AppContext) :
   var spinSpeed = PI / 2
   var fill = 0.8
   var gestureEnabled = true
+  var staysPut = false
 
   private val filament = FilamentContext.acquire()
   private val engine = filament.engine
@@ -115,6 +116,7 @@ class SpecularView(context: Context, appContext: AppContext) :
 
   fun propsDidUpdate() {
     motion.spinSpeed = spinSpeed
+    motion.staysPut = staysPut
     frameIsStale = true
     if (isModelReady) {
       motion.setPhase(phase)
@@ -166,6 +168,7 @@ class SpecularView(context: Context, appContext: AppContext) :
     // The first phase is where the model starts, not a transition.
     motion = MotionController(phase)
     motion.spinSpeed = spinSpeed
+    motion.staysPut = staysPut
     readReduceMotion()
     nameIsStale = true
     frameIsStale = true
@@ -440,6 +443,7 @@ class SpecularView(context: Context, appContext: AppContext) :
           } else {
             motion.endDrag(0.0, 0.0)
           }
+          frameIsStale = true
           NativeGestureUtil.notifyNativeGestureEnded(this, event)
         }
         isDragging = false

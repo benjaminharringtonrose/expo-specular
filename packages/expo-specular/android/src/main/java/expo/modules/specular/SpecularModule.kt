@@ -27,6 +27,7 @@ class SpecularModule : Module() {
       Prop("gestureEnabled") { view: SpecularView, enabled: Boolean ->
         view.gestureEnabled = enabled
       }
+      Prop("afterDrag") { view: SpecularView, action: String -> view.staysPut = action == "stay" }
 
       OnViewDidUpdateProps { view: SpecularView -> view.propsDidUpdate() }
       OnViewDestroys { view: SpecularView -> view.destroy() }

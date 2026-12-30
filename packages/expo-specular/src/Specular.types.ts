@@ -1,7 +1,7 @@
 import type { ColorValue, ViewProps } from 'react-native';
 
 /**
- * - `idle`: faces the camera and sways a little. People can turn it, and it settles on its front or back.
+ * - `idle`: faces the camera and sways a little. People can turn it, and `afterDrag` says what happens then.
  * - `spinning`: turns without stopping. People can throw it either way.
  * - `flat`: faces the camera with no perspective, so it looks like a picture. It can't be turned.
  */
@@ -40,6 +40,13 @@ export type SpecularViewProps = ViewProps & {
   fill?: number;
   /** Lets people turn the model with a finger. @default true */
   gestureEnabled?: boolean;
+  /**
+   * What happens when someone lets go of the model while it is `idle`.
+   * - `return`: it turns to its front or back, whichever is closer.
+   * - `stay`: it stays exactly where they left it.
+   * @default 'return'
+   */
+  afterDrag?: 'return' | 'stay';
   /** The model and its name are ready and on screen. */
   onLoad?: () => void;
   onError?: (event: SpecularErrorEvent) => void;

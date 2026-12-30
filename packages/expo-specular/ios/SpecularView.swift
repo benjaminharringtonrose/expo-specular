@@ -15,6 +15,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   var spinSpeed = Double.pi / 2
   var fill = 0.8
   var gestureEnabled = true
+  var staysPut = false
 
   private let sceneView = SCNView(frame: .zero)
   private let pivot = SCNNode()
@@ -81,6 +82,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   func propsDidUpdate() {
     pan.isEnabled = gestureEnabled
     motion.spinSpeed = spinSpeed
+    motion.staysPut = staysPut
     frameIsStale = true
     if model != nil {
       motion.setPhase(phase)
@@ -145,6 +147,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     // The first phase is where the model starts, not a transition.
     motion = MotionController(phase: phase)
     motion.spinSpeed = spinSpeed
+    motion.staysPut = staysPut
     readReduceMotion()
     nameIsStale = true
     frameIsStale = true
@@ -258,8 +261,10 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     case .ended:
       let velocity = pan.velocity(in: self)
       motion.endDrag(yawVelocity: velocity.x * turn, pitchVelocity: velocity.y * turn)
+      frameIsStale = true
     case .cancelled, .failed:
       motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
+      frameIsStale = true
     default:
       break
     }

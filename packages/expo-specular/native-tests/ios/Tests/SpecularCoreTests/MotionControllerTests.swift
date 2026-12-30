@@ -70,6 +70,48 @@ final class MotionControllerTests: XCTestCase {
     XCTAssertEqual(motion.pose.pitch, .pi / 4)
   }
 
+  func testStaysExactlyWhereItIsLetGo() {
+    let motion = MotionController()
+    motion.staysPut = true
+    _ = run(motion, seconds: 1)
+    motion.beginDrag()
+    motion.drag(yaw: 1.2, pitch: 1.1)
+    let left = motion.pose
+    XCTAssertGreaterThan(left.pitch, .pi / 4, "tilts further than when it returns")
+    motion.endDrag(yawVelocity: 9, pitchVelocity: -9)
+    XCTAssertTrue(motion.isResting)
+    _ = run(motion, seconds: 3)
+    XCTAssertEqual(motion.pose, left)
+  }
+
+  func testTurningStayOffReturnsWithoutAJump() {
+    let motion = MotionController()
+    motion.staysPut = true
+    motion.beginDrag()
+    motion.drag(yaw: 1, pitch: 1.5)
+    motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
+    motion.staysPut = false
+    XCTAssertFalse(motion.isResting)
+    _ = motion.advance(by: 1.0 / 60)
+    XCTAssertEqual(motion.pose.pitch, 1.5, accuracy: 0.05)
+    _ = run(motion, seconds: 3)
+    XCTAssertLessThan(abs(motion.pose.pitch), 0.05)
+  }
+
+  func testGrabbingDuringATransitionStillReportsItsEnd() {
+    let motion = MotionController(phase: .flat)
+    motion.staysPut = true
+    motion.setPhase(.idle)
+    motion.beginDrag()
+    motion.drag(yaw: 1, pitch: 0)
+    motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
+    XCTAssertEqual(run(motion, seconds: 3), 1)
+    XCTAssertEqual(motion.pose.yaw, 1)
+    motion.setPhase(.flat)
+    XCTAssertEqual(run(motion, seconds: 4), 1)
+    XCTAssertEqual(cos(motion.pose.yaw), 1, accuracy: 1e-12)
+  }
+
   func testReduceMotionStopsSwayAndSpinButStillReports() {
     let motion = MotionController()
     motion.reduceMotion = true
@@ -104,6 +146,7 @@ final class MotionControllerTests: XCTestCase {
     struct Event: Codable {
       var frame: Int
       var phase: String?
+      var stay: Bool?
       var begin: Bool?
       var drag: [Double]?
       var end: [Double]?
@@ -135,6 +178,7 @@ final class MotionControllerTests: XCTestCase {
       for frame in 0..<fixture.frames {
         for event in fixture.events where event.frame == frame {
           if let phase = event.phase { motion.setPhase(MotionPhase(rawValue: phase)!) }
+          if let stay = event.stay { motion.staysPut = stay }
           if event.begin == true { motion.beginDrag() }
           if let drag = event.drag { motion.drag(yaw: drag[0], pitch: drag[1]) }
           if let end = event.end { motion.endDrag(yawVelocity: end[0], pitchVelocity: end[1]) }

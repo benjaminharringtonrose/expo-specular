@@ -3,6 +3,7 @@ package expo.modules.specular.core
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.sin
 
 enum class MotionPhase { IDLE, SPINNING, FLAT }
@@ -32,6 +33,13 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
   /** Turns off the sway and the endless spin. Transitions the app asks for still run. */
   var reduceMotion = false
 
+  /** While idle, a dragged model stays exactly where it is let go instead of turning back. */
+  var staysPut = false
+    set(value) {
+      field = value
+      if (isHeld && !value) letGo()
+    }
+
   private class Spring(var value: Double) {
     var velocity = 0.0
 
@@ -53,6 +61,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
   private var leftover = 0.0
   private var isDragging = false
   private var isTransitioning = false
+  private var isHeld = false
 
   val pose: Pose
     get() = Pose(
@@ -63,7 +72,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
 
   /** True when nothing will move until the next call, so drawing can stop. */
   val isResting: Boolean
-    get() = phase == MotionPhase.FLAT && !isTransitioning
+    get() = (phase == MotionPhase.FLAT || isHeld) && !isTransitioning
 
   private val isSpinning: Boolean
     get() = phase == MotionPhase.SPINNING && !reduceMotion
@@ -75,6 +84,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
     if (next == phase) return
     phase = next
     isTransitioning = true
+    isHeld = false
     restYaw = nearestMultipleOf(2 * PI)
     if (next == MotionPhase.FLAT) {
       isDragging = false
@@ -96,19 +106,24 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
     yaw.velocity = 0.0
     pitch.velocity = 0.0
     isDragging = true
+    isHeld = false
     return true
   }
 
   fun drag(deltaYaw: Double, deltaPitch: Double) {
     if (!isDragging) return
     yaw.value += deltaYaw
-    pitch.value = (pitch.value + deltaPitch).coerceIn(-PITCH_LIMIT, PITCH_LIMIT)
+    pitch.value = limited(pitch.value + deltaPitch, pitch.value)
   }
 
   /** Velocities are in radians per second. */
   fun endDrag(yawVelocity: Double, pitchVelocity: Double) {
     if (!isDragging) return
     isDragging = false
+    if (staysPut && phase == MotionPhase.IDLE) {
+      isHeld = true
+      return
+    }
     yaw.velocity = yawVelocity
     pitch.velocity = pitchVelocity
     // Rest on the front or the back, whichever the throw was heading for.
@@ -132,19 +147,20 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
   }
 
   private fun step() {
-    if (!isDragging) {
+    if (!isDragging && !isHeld) {
       if (isSpinning) {
         yaw.velocity += (spinDirection * spinSpeed - yaw.velocity) * SPIN_RESPONSE * TIME_STEP
         yaw.value += yaw.velocity * TIME_STEP
       } else {
         yaw.step(restYaw, TURN_STIFFNESS)
       }
+      val before = pitch.value
       pitch.step(0.0, TURN_STIFFNESS)
-      pitch.value = pitch.value.coerceIn(-PITCH_LIMIT, PITCH_LIMIT)
+      pitch.value = limited(pitch.value, before)
     }
     flatness.step(flatnessTarget, FLATTEN_STIFFNESS)
 
-    val sways = phase == MotionPhase.IDLE && !isDragging && !reduceMotion
+    val sways = phase == MotionPhase.IDLE && !isDragging && !isHeld && !reduceMotion
     swayWeight += ((if (sways) 1.0 else 0.0) - swayWeight) * SWAY_RESPONSE * TIME_STEP
     if (sways) {
       swayTime += TIME_STEP
@@ -156,13 +172,13 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
 
   private fun finishIfSettled(): Boolean {
     if (!isTransitioning || isDragging) return false
-    val pitchSettled = abs(pitch.value) < 0.002 && abs(pitch.velocity) < 0.01
+    val pitchSettled = isHeld || (abs(pitch.value) < 0.002 && abs(pitch.velocity) < 0.01)
     val flatnessSettled =
       abs(flatness.value - flatnessTarget) < 0.001 && abs(flatness.velocity) < 0.01
     val yawSettled = if (isSpinning) {
       abs(yaw.velocity - spinDirection * spinSpeed) <= 0.02 * abs(spinSpeed)
     } else {
-      abs(yaw.value - restYaw) < 0.002 && abs(yaw.velocity) < 0.01
+      isHeld || (abs(yaw.value - restYaw) < 0.002 && abs(yaw.velocity) < 0.01)
     }
     if (!pitchSettled || !flatnessSettled || !yawSettled) return false
 
@@ -181,6 +197,20 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
     return true
   }
 
+  private fun letGo() {
+    isHeld = false
+    restYaw = nearestMultipleOf(PI)
+  }
+
+  /**
+   * Never pulls the model back at once when it is already tilted further than the limit, which
+   * happens when [staysPut] is turned off.
+   */
+  private fun limited(next: Double, current: Double): Double {
+    val limit = max(if (staysPut) FREE_PITCH_LIMIT else PITCH_LIMIT, abs(current))
+    return next.coerceIn(-limit, limit)
+  }
+
   // floor(x + 0.5) because Swift and Kotlin round halves differently.
   private fun nearestMultipleOf(turn: Double) =
     floor((yaw.value + yaw.velocity * MOMENTUM) / turn + 0.5) * turn
@@ -189,6 +219,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
     const val TIME_STEP = 1.0 / 240
     const val LONGEST_FRAME = 0.1
     const val PITCH_LIMIT = PI / 4
+    const val FREE_PITCH_LIMIT = PI / 2
     const val TURN_STIFFNESS = 9.0
     const val FLATTEN_STIFFNESS = 10.0
     const val SPIN_RESPONSE = 3.0

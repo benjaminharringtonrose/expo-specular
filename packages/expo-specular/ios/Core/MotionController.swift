@@ -23,6 +23,7 @@ public final class MotionController {
   static let timeStep = 1.0 / 240
   static let longestFrame = 0.1
   static let pitchLimit = Double.pi / 4
+  static let freePitchLimit = Double.pi / 2
   static let turnStiffness = 9.0
   static let flattenStiffness = 10.0
   static let spinResponse = 3.0
@@ -34,6 +35,12 @@ public final class MotionController {
   public var spinSpeed = Double.pi / 2
   /// Turns off the sway and the endless spin. Transitions the app asks for still run.
   public var reduceMotion = false
+  /// While idle, a dragged model stays exactly where it is let go instead of turning back.
+  public var staysPut = false {
+    didSet {
+      if isHeld && !staysPut { letGo() }
+    }
+  }
 
   private var yaw = 0.0
   private var yawVelocity = 0.0
@@ -48,6 +55,7 @@ public final class MotionController {
   private var leftover = 0.0
   private var isDragging = false
   private var isTransitioning = false
+  private var isHeld = false
 
   /// Starts already settled in `phase`.
   public init(phase: MotionPhase = .idle) {
@@ -64,12 +72,13 @@ public final class MotionController {
   }
 
   /// True when nothing will move until the next call, so drawing can stop.
-  public var isResting: Bool { phase == .flat && !isTransitioning }
+  public var isResting: Bool { (phase == .flat || isHeld) && !isTransitioning }
 
   public func setPhase(_ next: MotionPhase) {
     guard next != phase else { return }
     phase = next
     isTransitioning = true
+    isHeld = false
     restYaw = nearest(multipleOf: 2 * .pi)
     if next == .flat {
       isDragging = false
@@ -92,19 +101,24 @@ public final class MotionController {
     yawVelocity = 0
     pitchVelocity = 0
     isDragging = true
+    isHeld = false
     return true
   }
 
   public func drag(yaw deltaYaw: Double, pitch deltaPitch: Double) {
     guard isDragging else { return }
     yaw += deltaYaw
-    pitch = min(max(pitch + deltaPitch, -Self.pitchLimit), Self.pitchLimit)
+    pitch = limited(pitch + deltaPitch, from: pitch)
   }
 
   /// Velocities are in radians per second.
   public func endDrag(yawVelocity: Double, pitchVelocity: Double) {
     guard isDragging else { return }
     isDragging = false
+    if staysPut && phase == .idle {
+      isHeld = true
+      return
+    }
     self.yawVelocity = yawVelocity
     self.pitchVelocity = pitchVelocity
     // Rest on the front or the back, whichever the throw was heading for.
@@ -129,20 +143,21 @@ public final class MotionController {
 
   private func step() {
     let dt = Self.timeStep
-    if !isDragging {
+    if !isDragging && !isHeld {
       if phase == .spinning && !reduceMotion {
         yawVelocity += (spinDirection * spinSpeed - yawVelocity) * Self.spinResponse * dt
         yaw += yawVelocity * dt
       } else {
         spring(&yaw, &yawVelocity, to: restYaw, stiffness: Self.turnStiffness)
       }
+      let before = pitch
       spring(&pitch, &pitchVelocity, to: 0, stiffness: Self.turnStiffness)
-      pitch = min(max(pitch, -Self.pitchLimit), Self.pitchLimit)
+      pitch = limited(pitch, from: before)
     }
     spring(
       &flatness, &flatnessVelocity, to: phase == .flat ? 1 : 0, stiffness: Self.flattenStiffness)
 
-    let sways = phase == .idle && !isDragging && !reduceMotion
+    let sways = phase == .idle && !isDragging && !isHeld && !reduceMotion
     swayWeight += ((sways ? 1 : 0) - swayWeight) * Self.swayResponse * dt
     if sways {
       swayTime += dt
@@ -154,14 +169,14 @@ public final class MotionController {
 
   private func finishIfSettled() -> Bool {
     guard isTransitioning, !isDragging else { return false }
-    let pitchSettled = abs(pitch) < 0.002 && abs(pitchVelocity) < 0.01
+    let pitchSettled = isHeld || (abs(pitch) < 0.002 && abs(pitchVelocity) < 0.01)
     let flatnessSettled =
       abs(flatness - (phase == .flat ? 1 : 0)) < 0.001 && abs(flatnessVelocity) < 0.01
     let yawSettled: Bool
     if phase == .spinning && !reduceMotion {
       yawSettled = abs(yawVelocity - spinDirection * spinSpeed) <= 0.02 * abs(spinSpeed)
     } else {
-      yawSettled = abs(yaw - restYaw) < 0.002 && abs(yawVelocity) < 0.01
+      yawSettled = isHeld || (abs(yaw - restYaw) < 0.002 && abs(yawVelocity) < 0.01)
     }
     guard pitchSettled, flatnessSettled, yawSettled else { return false }
 
@@ -178,6 +193,18 @@ public final class MotionController {
     }
     isTransitioning = false
     return true
+  }
+
+  private func letGo() {
+    isHeld = false
+    restYaw = nearest(multipleOf: .pi)
+  }
+
+  /// Never pulls the model back at once when it is already tilted further than the limit, which
+  /// happens when `staysPut` is turned off.
+  private func limited(_ next: Double, from current: Double) -> Double {
+    let limit = max(staysPut ? Self.freePitchLimit : Self.pitchLimit, abs(current))
+    return min(max(next, -limit), limit)
   }
 
   private func nearest(multipleOf turn: Double) -> Double {

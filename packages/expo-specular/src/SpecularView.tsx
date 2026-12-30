@@ -29,6 +29,7 @@ export function SpecularView({
   spinSpeed = 90,
   fill = 0.8,
   gestureEnabled = true,
+  afterDrag = 'return',
   onLoad,
   onError,
   onPhaseEnd,
@@ -51,6 +52,7 @@ export function SpecularView({
       spinSpeed={spinSpeed}
       fill={fill}
       gestureEnabled={gestureEnabled}
+      afterDrag={afterDrag}
       onLoad={() => onLoad?.()}
       onError={({ nativeEvent }) => onError?.({ message: nativeEvent.message })}
       onPhaseEnd={({ nativeEvent }) => onPhaseEnd?.({ phase: nativeEvent.phase })}

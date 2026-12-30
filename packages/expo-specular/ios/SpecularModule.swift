@@ -17,6 +17,7 @@ public final class SpecularModule: Module {
       Prop("spinSpeed") { (view, degrees: Double) in view.spinSpeed = degrees * .pi / 180 }
       Prop("fill") { (view, fill: Double) in view.fill = fill }
       Prop("gestureEnabled") { (view, enabled: Bool) in view.gestureEnabled = enabled }
+      Prop("afterDrag") { (view, action: String) in view.staysPut = action == "stay" }
 
       OnViewDidUpdateProps { view in view.propsDidUpdate() }
     }
