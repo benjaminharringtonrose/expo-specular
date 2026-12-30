@@ -393,6 +393,11 @@ class SpecularView(context: Context, appContext: AppContext) :
   private var lastY = 0f
   private var isDragging = false
 
+  private fun isInsideVerticalScroll() =
+    generateSequence(parent) { it.parent }
+      .filterIsInstance<android.view.View>()
+      .any { it.canScrollVertically(1) || it.canScrollVertically(-1) }
+
   @SuppressLint("ClickableViewAccessibility") // Turning the model is only for looks.
   override fun onTouchEvent(event: MotionEvent): Boolean {
     if (!gestureEnabled || !isModelReady) return super.onTouchEvent(event)
@@ -412,7 +417,9 @@ class SpecularView(context: Context, appContext: AppContext) :
         val dy = event.y - lastY
         if (!isDragging) {
           // Leave mostly vertical drags to a scroll view around this one.
-          if (abs(dx) < touchSlop || abs(dx) < abs(dy) || !motion.beginDrag()) return true
+          val isSideways = abs(dx) >= touchSlop && abs(dx) >= abs(dy)
+          val isVertical = abs(dy) >= touchSlop && !isInsideVerticalScroll()
+          if (!(isSideways || isVertical) || !motion.beginDrag()) return true
           isDragging = true
           parent?.requestDisallowInterceptTouchEvent(true)
           NativeGestureUtil.notifyNativeGestureStarted(this, event)

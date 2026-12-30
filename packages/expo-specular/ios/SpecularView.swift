@@ -225,9 +225,23 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
 
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     guard recognizer === pan else { return super.gestureRecognizerShouldBegin(recognizer) }
+    guard model != nil, phase != .flat else { return false }
     // Leave mostly vertical drags to a scroll view around this one.
     let velocity = pan.velocity(in: self)
-    return model != nil && phase != .flat && abs(velocity.x) > abs(velocity.y)
+    return abs(velocity.x) > abs(velocity.y) || !isInsideVerticalScroll
+  }
+
+  private var isInsideVerticalScroll: Bool {
+    var ancestor = superview
+    while let view = ancestor {
+      if let scroll = view as? UIScrollView, scroll.isScrollEnabled,
+        scroll.contentSize.height > scroll.bounds.height || scroll.alwaysBounceVertical
+      {
+        return true
+      }
+      ancestor = view.superview
+    }
+    return false
   }
 
   @objc private func didPan() {

@@ -73,7 +73,8 @@ It also takes every `View` prop. The view is transparent, so put anything behind
 
 Good to know:
 
-- Drags have to start sideways. Up and down belongs to a scroll view around it.
+- Inside a vertical scroll view, drags have to start sideways, so the page can still scroll.
+  Anywhere else they can start in any direction.
 - A turning model needs room. If its edges are cut off, make the view taller or `fill` smaller.
 - With Reduce Motion on, or animations off on Android, the model doesn't sway or spin. Changes of
   phase still run, and `onPhaseEnd` is still called.
