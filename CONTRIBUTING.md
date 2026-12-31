@@ -10,7 +10,7 @@ npm run test:android   # Kotlin tests, through the example app
 | Folder | What is in it |
 | --- | --- |
 | `packages/expo-specular` | The library |
-| `example` | An Expo app with a playground, and the recipes from the docs |
+| `example` | An Expo app with a playground, ideas for apps, and the recipes from the docs |
 | `docs` | The website |
 | `scripts` | Builds the example models, and helpers |
 

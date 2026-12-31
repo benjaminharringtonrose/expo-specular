@@ -1,4 +1,4 @@
-// The example's bank card.
+// The example's bank cards.
 import sharp from 'sharp';
 import { blank, plate, writeModel } from './write.mjs';
 
@@ -89,22 +89,27 @@ const lift = 0.00004;
 const px = 2048;
 const py = Math.round((px * H) / W);
 const u = px / 85.6; // One millimeter.
-const front = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${py}">
+const front = ({
+  colors,
+  title,
+  kind,
+  number,
+}) => `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${py}">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3b2a8c"/><stop offset=".5" stop-color="#1f4fa8"/><stop offset="1" stop-color="#0f8f94"/>
+      <stop offset="0" stop-color="${colors[0]}"/><stop offset=".5" stop-color="${colors[1]}"/><stop offset="1" stop-color="${colors[2]}"/>
     </linearGradient>
   </defs>
   <rect width="100%" height="100%" fill="url(#g)"/>
   <g fill="none" stroke="#fff" stroke-opacity=".10" stroke-width="${0.25 * u}">
     ${Array.from({ length: 16 }, (_, i) => `<circle cx="${74 * u}" cy="${46 * u}" r="${(8 + i * 5) * u}"/>`).join('')}
   </g>
-  <text x="${7 * u}" y="${11.5 * u}" font-family="Helvetica Neue, Helvetica, Arial" font-weight="600" font-size="${6 * u}" fill="#fff">specular</text>
+  <text x="${7 * u}" y="${11.5 * u}" font-family="Helvetica Neue, Helvetica, Arial" font-weight="600" font-size="${6 * u}" fill="#fff">${title}</text>
   <g fill="none" stroke="#fff" stroke-width="${0.55 * u}" stroke-linecap="round">
     ${[1.6, 3, 4.4].map((r) => `<path d="M ${(26 + r * 0.72) * u} ${(22.5 - r * 0.72) * u} A ${r * u} ${r * u} 0 0 1 ${(26 + r * 0.72) * u} ${(22.5 + r * 0.72) * u}"/>`).join('')}
   </g>
-  <text x="${7 * u}" y="${37 * u}" font-family="Menlo, monospace" font-size="${4.6 * u}" fill="#fff" fill-opacity=".92">•••• •••• •••• 4242</text>
-  <text x="${78.6 * u}" y="${47.6 * u}" text-anchor="end" font-family="Helvetica Neue, Helvetica, Arial" font-weight="500" font-size="${4 * u}" fill="#fff">debit</text>
+  <text x="${7 * u}" y="${37 * u}" font-family="Menlo, monospace" font-size="${4.6 * u}" fill="#fff" fill-opacity=".92">•••• •••• •••• ${number}</text>
+  <text x="${78.6 * u}" y="${47.6 * u}" text-anchor="end" font-family="Helvetica Neue, Helvetica, Arial" font-weight="500" font-size="${4 * u}" fill="#fff">${kind}</text>
 </svg>`;
 const back = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${py}">
   <defs><linearGradient id="g" x1="1" y1="0" x2="0" y2="1">
@@ -125,7 +130,6 @@ const chip = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="400">
 </svg>`;
 const png = (svg, width) => sharp(Buffer.from(svg)).resize(width).removeAlpha().png().toBuffer();
 const pictures = {
-  front: await png(front, 2048),
   back: await png(back, 1024),
   chip: await png(chip, 256),
   blank,
@@ -180,4 +184,27 @@ const parts = [
   },
 ];
 
-writeModel('card', parts, pictures);
+const cards = {
+  card: {
+    colors: ['#3b2a8c', '#1f4fa8', '#0f8f94'],
+    title: 'specular',
+    kind: 'debit',
+    number: '4242',
+  },
+  'card-travel': {
+    colors: ['#c2324b', '#e0653a', '#eda03c'],
+    title: 'voyage',
+    kind: 'travel',
+    number: '1881',
+  },
+  'card-black': {
+    colors: ['#24262c', '#15161a', '#2b2d34'],
+    title: 'obsidian',
+    kind: 'credit',
+    number: '0077',
+  },
+};
+for (const [file, look] of Object.entries(cards)) {
+  const width = file === 'card' ? 2048 : 1024;
+  writeModel(file, parts, { ...pictures, front: await png(front(look), width) });
+}

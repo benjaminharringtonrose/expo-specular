@@ -25,7 +25,7 @@
     "format:swift": "swift format --in-place --recursive packages/expo-specular/ios packages/expo-specular/native-tests/ios/Tests packages/expo-specular/native-tests/ios/Package.swift",
     "check:package": "npm run check:package -w expo-specular",
     "check": "npm run lint && npm run build && npm run typecheck && npm test && npm run check:package",
-    "models": "node scripts/models/card.mjs && node scripts/models/monster.mjs && node scripts/models/nucleus.mjs",
+    "models": "node scripts/models/card.mjs && node scripts/models/monster.mjs && node scripts/models/nucleus.mjs && node scripts/models/dice.mjs && node scripts/models/medal.mjs && node scripts/models/record.mjs",
     "icon": "node scripts/icon.mjs",
     "docs": "npm run dev -w expo-specular-docs",
     "docs:build": "npm run build -w expo-specular-docs",
