@@ -12,6 +12,7 @@ model, the labels and the mode. Everything that moves runs natively.
 | `.../fixtures/` | Recorded motion and transforms that both copies must match |
 | `.../native-tests/ios/` | Swift package that tests `ios/Core` on a Mac. Not published |
 | `example/` | Expo app with a debit card, a monster and an atomic nucleus. Needs a development build |
+| `example/ideas/` | What an app could use the library for: dice, a medal, a record player and a wallet |
 | `example/recipes/` | Small components that the docs show as they are, so keep them short and self-contained |
 | `docs/` | The VitePress site. Published from `main` by `docs.yml` |
 | `scripts/models/` | Builds the example's models as `.glb` and `.usdz`. Run `npm run models` |
