@@ -3,11 +3,19 @@ import SceneKit
 import UIKit
 
 final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
-  /// A label that is on the model, and what that part looked like before.
-  private struct DrawnLabel {
-    let label: Label
+  /// A part of the model with a label on it. Without a surface, the model has no such part.
+  private final class LabeledPart {
     let surface: SCNNode?
     let original: SCNGeometry?
+    var label: Label?
+    /// Only made once, because a new one makes SceneKit prepare the part again.
+    var material: SCNMaterial?
+    var aspect = 1.0
+
+    init(surface: SCNNode?) {
+      self.surface = surface
+      original = surface?.geometry
+    }
   }
 
   private let onLoad = EventDispatcher()
@@ -35,12 +43,15 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   private var ownTransform = ModelTransform.identity
   private var transformProblem: String?
   private var loadedUri: URL?
+  private var loadNumber = 0
   private var model: SCNNode?
   private var modelSize = SIMD3<Float>.zero
-  private var drawnLabels = [String: DrawnLabel]()
+  private var labeledParts = [String: LabeledPart]()
   private var frameIsStale = true
   private var displayLink: CADisplayLink?
   private var lastFrame: CFTimeInterval?
+  private var isSeen = true
+  private var lastLook: CFTimeInterval = 0
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -74,7 +85,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   override func layoutSubviews() {
     super.layoutSubviews()
     sceneView.frame = bounds
-    frameIsStale = true
+    redraw()
   }
 
   override func didMoveToWindow() {
@@ -83,17 +94,18 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     displayLink?.invalidate()
     displayLink = nil
     lastFrame = nil
+    lastLook = 0
     guard window != nil else { return }
     let link = CADisplayLink(target: self, selector: #selector(frameWillStart))
     link.add(to: .main, forMode: .common)
     displayLink = link
+    redraw()
   }
 
   func propsDidUpdate() {
     pan.isEnabled = gestureEnabled
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
-    frameIsStale = true
     if modelUri != loadedUri {
       // The new labels are for the new model, not for the one that is leaving.
       load()
@@ -101,6 +113,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
       motion.setMode(mode)
       drawLabels()
     }
+    redraw()
   }
 
   private func readTransform() {
@@ -117,12 +130,15 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
 
   @objc private func readReduceMotion() {
     motion.reduceMotion = UIAccessibility.isReduceMotionEnabled
+    redraw()
   }
 
   // MARK: Model
 
   private func load() {
     loadedUri = modelUri
+    loadNumber += 1
+    let number = loadNumber
     model?.removeFromParentNode()
     model = nil
     guard let url = modelUri else { return }
@@ -131,7 +147,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
       let result = Result { try SCNScene(url: url).rootNode }
       DispatchQueue.main.async { [weak self] in
         // Another model may have been asked for in the meantime.
-        guard let self, self.modelUri == url else { return }
+        guard let self, self.loadNumber == number else { return }
         switch result {
         case .success(let node):
           self.show(node)
@@ -171,48 +187,58 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
     readReduceMotion()
-    drawnLabels = [:]
-    frameIsStale = true
+    labeledParts = [:]
     drawLabels()
-    update(after: 0)
+    place()
+    redraw()
     onLoad()
   }
 
   /// Only touches the labels that changed.
   private func drawLabels() {
     guard let model else { return }
-    for (part, drawn) in drawnLabels where labels[part] != drawn.label {
-      drawn.surface?.geometry = drawn.original
-      drawn.surface?.isHidden = false
-      drawnLabels[part] = nil
+    for (name, part) in labeledParts where labels[name] == nil {
+      part.surface?.geometry = part.original
+      part.surface?.isHidden = false
+      labeledParts[name] = nil
     }
-    for (part, label) in labels where drawnLabels[part] == nil {
-      let surface = model.childNode(withName: part, recursively: true)?.firstWithGeometry()
-      drawnLabels[part] = DrawnLabel(label: label, surface: surface, original: surface?.geometry)
-      if let surface {
-        draw(label, on: surface, called: part)
+    for (name, label) in labels where labeledParts[name]?.label != label {
+      let part =
+        labeledParts[name]
+        ?? LabeledPart(
+          surface: model.childNode(withName: name, recursively: true)?.firstWithGeometry())
+      labeledParts[name] = part
+      part.label = label
+      if let surface = part.surface {
+        surface.isHidden = label.text.isEmpty
+        if !label.text.isEmpty && !draw(label, on: part) {
+          onError(["message": "The label on \"\(name)\" could not be drawn."])
+        }
       } else if !label.text.isEmpty {
-        onError(["message": "The model has no part called \"\(part)\" to put a label on."])
+        onError(["message": "The model has no part called \"\(name)\" to put a label on."])
       }
     }
   }
 
-  private func draw(_ label: Label, on surface: SCNNode, called part: String) {
-    surface.isHidden = label.text.isEmpty
-    // Parts can share a geometry, and every label needs its own.
-    guard !label.text.isEmpty, let geometry = surface.geometry?.copy() as? SCNGeometry else {
-      return
-    }
-    let sides = surface.sides(in: pivot).sorted(by: >)
-    let aspect = Double(sides[0] / max(sides[1], .ulpOfOne))
-    guard let mask = LabelTexture.draw(label, aspect: aspect) else {
-      onError(["message": "The label on \"\(part)\" could not be drawn."])
-      return
-    }
-    let material = geometry.firstMaterial?.copy() as? SCNMaterial ?? SCNMaterial()
-    material.lightingModel = .physicallyBased
+  private func draw(_ label: Label, on part: LabeledPart) -> Bool {
+    guard let material = part.material ?? makeMaterial(for: part),
+      let device = sceneView.device,
+      let mask = LabelTexture.draw(label, aspect: part.aspect, device: device)
+    else { return false }
     material.diffuse.contents = label.color ?? .white
     material.transparent.contents = mask
+    return true
+  }
+
+  private func makeMaterial(for part: LabeledPart) -> SCNMaterial? {
+    // Parts can share a geometry, and every label needs its own.
+    guard let surface = part.surface, let geometry = part.original?.copy() as? SCNGeometry else {
+      return nil
+    }
+    let sides = surface.sides(in: pivot).sorted(by: >)
+    part.aspect = Double(sides[0] / max(sides[1], .ulpOfOne))
+    let material = geometry.firstMaterial?.copy() as? SCNMaterial ?? SCNMaterial()
+    material.lightingModel = .physicallyBased
     material.transparencyMode = .aOne
     material.writesToDepthBuffer = false
     material.keepSharpWhenTilted()
@@ -223,31 +249,96 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     ]
     geometry.materials = [material]
     surface.geometry = geometry
+    part.material = material
+    return material
   }
 
   // MARK: Every frame
 
-  @objc private func frameWillStart(_ link: CADisplayLink) {
-    let seconds = lastFrame.map { link.timestamp - $0 } ?? 0
-    lastFrame = link.timestamp
-    update(after: seconds)
+  /// Draws at least one more picture.
+  private func redraw() {
+    frameIsStale = true
+    displayLink?.isPaused = false
   }
 
-  private func update(after seconds: TimeInterval) {
-    guard model != nil else { return }
-    if motion.isResting && !frameIsStale { return }
+  @objc private func frameWillStart(_ link: CADisplayLink) {
+    // Nothing moves and nothing changed, so the last picture is still right. Whatever changes that
+    // calls `redraw`.
+    if model == nil || (motion.isResting && !frameIsStale) {
+      lastFrame = nil
+      link.isPaused = true
+      return
+    }
+    let seconds = lastFrame.map { link.timestamp - $0 } ?? 0
+    lastFrame = link.timestamp
     let finished = motion.advance(by: seconds)
-    let pose = motion.pose
-    frameIsStale = false
 
+    let isSeen = isOnScreen(at: link.timestamp)
+    // Off screen, time goes on, so changes of mode still finish. And because the scene stays the
+    // same, SceneKit doesn't draw.
+    if isSeen { place() }
+    frameIsStale = !isSeen
+    pace(link, !isSeen ? .waiting : motion.isCalm ? .calm : .full)
+    if finished {
+      onTransitionEnd(["mode": motion.mode.rawValue])
+    }
+  }
+
+  private enum Pace {
+    /// As smooth as the screen can.
+    case full
+    /// Swaying is so slow that 30 frames per second look the same.
+    case calm
+    /// Only to see whether the view is back on screen.
+    case waiting
+  }
+
+  private func pace(_ link: CADisplayLink, _ pace: Pace) {
+    let range: CAFrameRateRange
+    switch pace {
+    case .full: range = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+    case .calm: range = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
+    case .waiting: range = CAFrameRateRange(minimum: 8, maximum: 15, preferred: 10)
+    }
+    guard link.preferredFrameRateRange != range else { return }
+    link.preferredFrameRateRange = range
+    // SceneKit has its own clock, which would draw most pictures twice.
+    sceneView.preferredFramesPerSecond =
+      pace == .full ? (window?.screen.maximumFramesPerSecond ?? 60) : 30
+  }
+
+  /// False when the view is scrolled away or see-through. Only looks a few times per second.
+  private func isOnScreen(at time: CFTimeInterval) -> Bool {
+    guard time - lastLook >= 0.09 else { return isSeen }
+    lastLook = time
+    var visible = bounds
+    var current: UIView = self
+    while true {
+      if current.isHidden || current.alpha == 0 || visible.isEmpty {
+        isSeen = false
+        return false
+      }
+      if current.clipsToBounds || current is UIWindow {
+        visible = visible.intersection(current.bounds)
+      }
+      guard let parent = current.superview else { break }
+      visible = current.convert(visible, to: parent)
+      current = parent
+    }
+    isSeen = !visible.isEmpty
+    return isSeen
+  }
+
+  private func place() {
+    let pose = motion.pose
     let rig = CameraRig(
       width: Double(modelSize.x), height: Double(modelSize.y), depth: Double(modelSize.z),
       aspect: bounds.height > 0 ? bounds.width / bounds.height : 1,
       fill: fill, flatness: pose.flatness, scale: ownTransform.scale,
       shift: ownTransform.distance / max(bounds.height, 1))
     let turned =
-      simd_quatf(angle: Float(pose.pitch), axis: [1, 0, 0])
-      * simd_quatf(angle: Float(pose.yaw), axis: [0, 1, 0])
+      simd_quatf(angle: Float(remainder(pose.pitch, 2 * .pi)), axis: [1, 0, 0])
+      * simd_quatf(angle: Float(remainder(pose.yaw, 2 * .pi)), axis: [0, 1, 0])
     let unitsPerPoint = rig.viewHeight / max(bounds.height, 1)
     pivot.simdTransform =
       simd_float4x4(columns: ownTransform.columns(unitsPerPoint: unitsPerPoint))
@@ -256,10 +347,6 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     camera.zNear = rig.near
     camera.zFar = rig.far
     camera.fieldOfView = rig.verticalFieldOfViewDegrees
-
-    if finished {
-      onTransitionEnd(["mode": motion.mode.rawValue])
-    }
   }
 
   // MARK: Gesture
@@ -299,13 +386,12 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     case .ended:
       let velocity = pan.velocity(in: self)
       motion.endDrag(yawVelocity: velocity.x * turn, pitchVelocity: velocity.y * turn)
-      frameIsStale = true
     case .cancelled, .failed:
       motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
-      frameIsStale = true
     default:
       break
     }
+    redraw()
   }
 }
 

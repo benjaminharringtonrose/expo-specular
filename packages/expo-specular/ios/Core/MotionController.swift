@@ -58,14 +58,29 @@ public final class MotionController {
   private var isUpsideDown = false
   private var isTransitioning = false
   private var isHeld = false
+  /// The pose one step before `latest`.
+  private var earlier: Pose
 
   /// Starts already settled in `mode`.
   public init(mode: MotionMode = .idle) {
     self.mode = mode
     flatness = mode == .flat ? 1 : 0
+    earlier = Pose(yaw: 0, pitch: 0, flatness: flatness)
   }
 
+  /// Frames rarely end exactly on a step. Without going part of the way to the last one, some frames
+  /// would move a step more than others, and that looks uneven.
   public var pose: Pose {
+    let latest = latest
+    let part = leftover / Self.timeStep
+    return Pose(
+      yaw: earlier.yaw + (latest.yaw - earlier.yaw) * part,
+      pitch: earlier.pitch + (latest.pitch - earlier.pitch) * part,
+      flatness: earlier.flatness + (latest.flatness - earlier.flatness) * part
+    )
+  }
+
+  private var latest: Pose {
     Pose(
       yaw: yaw + swayWeight * 0.07 * sin(2 * .pi * swayTime / 6),
       pitch: pitch + swayWeight * 0.035 * sin(2 * .pi * swayTime / 4.3),
@@ -75,6 +90,13 @@ public final class MotionController {
 
   /// True when nothing will move until the next call, so drawing can stop.
   public var isResting: Bool { (!canDrag || isHeld) && !isTransitioning }
+
+  /// True when the model only sways. That is so slow that fewer frames look the same.
+  public var isCalm: Bool {
+    mode == .idle && !isDragging && !isTransitioning
+      && abs(yaw - restYaw) < 0.01 && abs(yawVelocity) < 0.01
+      && abs(pitch - restPitch) < 0.01 && abs(pitchVelocity) < 0.01
+  }
 
   /// The other modes hold the model still at the front.
   public var canDrag: Bool { mode == .idle || mode == .spinning }
@@ -109,6 +131,7 @@ public final class MotionController {
     isDragging = true
     isUpsideDown = cos(pitch) < 0
     isHeld = false
+    earlier = latest
     return true
   }
 
@@ -117,6 +140,7 @@ public final class MotionController {
     // Turning an upside down model the usual way would move it against the finger.
     yaw += isUpsideDown ? -deltaYaw : deltaYaw
     pitch = limited(pitch + deltaPitch, from: pitch)
+    earlier = latest
   }
 
   /// Velocities are in radians per second.
@@ -144,6 +168,7 @@ public final class MotionController {
     // Fixed steps give the same motion at 60 and 120 frames per second.
     while leftover >= Self.timeStep {
       leftover -= Self.timeStep
+      earlier = latest
       step()
       finished = finishIfSettled() || finished
     }
@@ -200,6 +225,7 @@ public final class MotionController {
       flatnessVelocity = 0
       swayWeight = 0
       swayTime = 0
+      earlier = latest
     }
     isTransitioning = false
     return true

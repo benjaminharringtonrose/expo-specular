@@ -24,47 +24,42 @@ data class Label(
   @Field val textAlign: String = "left"
 ) : Record
 
-/** Draws a label in white on nothing. The material gives it its color. */
+/** Draws labels in white on nothing. The material gives them their color. */
 internal object LabelTexture {
   private const val LONGEST_SIDE = 1024
+  private const val LEVELS = 4
 
-  fun create(
-    engine: Engine,
-    assets: AssetManager,
-    label: Label,
-    aspect: Double
-  ): Texture {
-    val width = LONGEST_SIDE
-    val height = max((LONGEST_SIDE / max(aspect, 1.0)).roundToInt(), 8)
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+  /** `aspect` is the width of the part divided by its height. */
+  fun create(engine: Engine, aspect: Double): Texture = Texture.Builder()
+    .width(LONGEST_SIDE)
+    .height(max((LONGEST_SIDE / max(aspect, 1.0)).roundToInt(), 8))
+    .levels(LEVELS)
+    .sampler(Texture.Sampler.SAMPLER_2D)
+    // Only stores how opaque each pixel is. The rest is always white.
+    .format(Texture.InternalFormat.R8)
+    .swizzle(
+      Texture.Swizzle.SUBSTITUTE_ONE,
+      Texture.Swizzle.SUBSTITUTE_ONE,
+      Texture.Swizzle.SUBSTITUTE_ONE,
+      Texture.Swizzle.CHANNEL_0
+    )
+    .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
+    .build(engine)
+
+  fun draw(texture: Texture, engine: Engine, assets: AssetManager, label: Label) {
+    val bitmap =
+      Bitmap.createBitmap(texture.getWidth(0), texture.getHeight(0), Bitmap.Config.ALPHA_8)
     draw(Canvas(bitmap), assets, label)
-
-    // Bitmaps multiply color by alpha, and the material expects them apart. The letters are all
-    // white, so only alpha has to be read.
-    val argb = IntArray(width * height)
-    bitmap.getPixels(argb, 0, width, 0, 0, width, height)
+    val pixels = ByteBuffer.allocateDirect(bitmap.byteCount)
+    bitmap.copyPixelsToBuffer(pixels)
     bitmap.recycle()
-    val pixels = ByteBuffer.allocateDirect(argb.size * 4)
-    for (color in argb) {
-      pixels.put(-1).put(-1).put(-1).put(Color.alpha(color).toByte())
-    }
     pixels.flip()
-
-    val texture = Texture.Builder()
-      .width(width)
-      .height(height)
-      .levels(LEVELS)
-      .sampler(Texture.Sampler.SAMPLER_2D)
-      .format(Texture.InternalFormat.SRGB8_A8)
-      .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
-      .build(engine)
     texture.setImage(
       engine,
       0,
-      Texture.PixelBufferDescriptor(pixels, Texture.Format.RGBA, Texture.Type.UBYTE)
+      Texture.PixelBufferDescriptor(pixels, Texture.Format.R, Texture.Type.UBYTE)
     )
     texture.generateMipmaps(engine)
-    return texture
   }
 
   private fun draw(canvas: Canvas, assets: AssetManager, label: Label) {
@@ -95,6 +90,4 @@ internal object LabelTexture {
     // Also knows the fonts that expo-font loaded.
     ReactFontManager.getInstance().getTypeface(family, Typeface.NORMAL, assets)
   }
-
-  private const val LEVELS = 4
 }

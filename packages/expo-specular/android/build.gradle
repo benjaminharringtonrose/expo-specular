@@ -21,7 +21,6 @@ dependencies {
   def filament = '1.75.1'
   implementation "com.google.android.filament:filament-android:$filament"
   implementation "com.google.android.filament:gltfio-android:$filament"
-  implementation "com.google.android.filament:filament-utils-android:$filament"
   implementation 'com.facebook.react:react-android'
 
   testImplementation 'junit:junit:4.13.2'

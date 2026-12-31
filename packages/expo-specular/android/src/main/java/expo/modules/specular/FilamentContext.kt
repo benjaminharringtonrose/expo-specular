@@ -1,21 +1,23 @@
 package expo.modules.specular
 
+import android.content.res.AssetManager
+import android.os.Handler
+import android.os.Looper
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
+import com.google.android.filament.Filament
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.Texture
 import com.google.android.filament.ToneMapper
 import com.google.android.filament.gltfio.AssetLoader
+import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.gltfio.UbershaderProvider
-import com.google.android.filament.utils.IBLPrefilterContext
-import com.google.android.filament.utils.Utils
-import expo.modules.specular.core.StudioLight
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** What all views share, because an engine is expensive. Only use it on the main thread. */
-internal class FilamentContext private constructor() {
+internal class FilamentContext private constructor(assets: AssetManager) {
   val engine: Engine = Engine.create()
   private val materials = UbershaderProvider(engine)
   val assetLoader = AssetLoader(engine, materials, EntityManager.get())
@@ -23,47 +25,44 @@ internal class FilamentContext private constructor() {
     // Keeps the colors of the model as they were drawn.
     .toneMapper(ToneMapper.PBRNeutralToneMapper())
     .build(engine)
-  private val reflections = createReflections()
+  private val reflections = loadReflections(assets)
   val light: IndirectLight = IndirectLight.Builder()
     .reflections(reflections)
     .intensity(LIGHT)
     .build(engine)
 
-  private fun createReflections(): Texture {
-    val brightness = StudioLight.pixels()
-    val pixels = ByteBuffer.allocateDirect(brightness.size * 3 * Float.SIZE_BYTES)
-      .order(ByteOrder.nativeOrder())
-    for (value in brightness) {
-      pixels.putFloat(value).putFloat(value).putFloat(value)
-    }
-    pixels.flip()
-    val picture = Texture.Builder()
-      .width(StudioLight.WIDTH)
-      .height(StudioLight.HEIGHT)
-      // The prefilter reads every smaller size, down to a single pixel.
-      .levels(Int.SIZE_BITS - StudioLight.WIDTH.countLeadingZeroBits())
-      .sampler(Texture.Sampler.SAMPLER_2D)
-      .format(Texture.InternalFormat.R11F_G11F_B10F)
-      .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
+  /**
+   * The light of `StudioLight.swift`, ready to use. `ReflectionsTests.swift` makes the file. Filament
+   * can work it out by itself, but that takes long enough to freeze the app.
+   */
+  private fun loadReflections(assets: AssetManager): Texture {
+    val bytes = assets.open("expo-specular/studio.bin").use { it.readBytes() }
+    val pixels = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes)
+    val gray = Texture.Swizzle.CHANNEL_0
+    val texture = Texture.Builder()
+      .width(LIGHT_SIZE)
+      .height(LIGHT_SIZE)
+      .levels(LIGHT_LEVELS)
+      .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
+      .format(Texture.InternalFormat.R16F)
+      .swizzle(gray, gray, gray, Texture.Swizzle.SUBSTITUTE_ONE)
       .build(engine)
-    picture.setImage(
-      engine,
-      0,
-      Texture.PixelBufferDescriptor(pixels, Texture.Format.RGB, Texture.Type.FLOAT)
-    )
-    picture.generateMipmaps(engine)
-
-    val prefilter = IBLPrefilterContext(engine)
-    val toCubemap = IBLPrefilterContext.EquirectangularToCubemap(prefilter)
-    val filter = IBLPrefilterContext.SpecularFilter(prefilter)
-    val cubemap = toCubemap.run(picture)
-    val result = filter.run(cubemap)
-    engine.destroyTexture(picture)
-    engine.destroyTexture(cubemap)
-    filter.destroy()
-    toCubemap.destroy()
-    prefilter.destroy()
-    return result
+    var start = 0
+    for (level in 0 until LIGHT_LEVELS) {
+      val size = LIGHT_SIZE shr level
+      val length = size * 6 * Short.SIZE_BYTES
+      // Row by row, because Filament 1.75 refuses more than one for the smaller sizes: it halves
+      // the height it is given once more for every level.
+      for (row in 0 until size) {
+        pixels.limit(start + length).position(start)
+        texture.setImage(
+          engine, level, 0, row, 0, size, 1, 6,
+          Texture.PixelBufferDescriptor(pixels.slice(), Texture.Format.R, Texture.Type.HALF)
+        )
+        start += length
+      }
+    }
+    return texture
   }
 
   private fun destroy() {
@@ -79,26 +78,34 @@ internal class FilamentContext private constructor() {
   companion object {
     /** Makes the model about as bright as on iOS, where the renderer adjusts its own exposure. */
     private const val LIGHT = 1.35f
+    private const val LIGHT_SIZE = 128
+    private const val LIGHT_LEVELS = 5
 
+    /** Long enough to go to another screen and back without starting over. */
+    private const val KEEP_MILLIS = 10_000L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val destroyUnused = Runnable {
+      shared?.destroy()
+      shared = null
+    }
     private var shared: FilamentContext? = null
     private var users = 0
 
     init {
-      Utils.init()
+      Filament.init()
+      Gltfio.init()
     }
 
-    fun acquire(): FilamentContext {
-      val context = shared ?: FilamentContext().also { shared = it }
+    fun acquire(assets: AssetManager): FilamentContext {
+      handler.removeCallbacks(destroyUnused)
       users++
-      return context
+      return shared ?: FilamentContext(assets).also { shared = it }
     }
 
     fun release() {
       users--
-      if (users == 0) {
-        shared?.destroy()
-        shared = null
-      }
+      if (users == 0) handler.postDelayed(destroyUnused, KEEP_MILLIS)
     }
   }
 }
