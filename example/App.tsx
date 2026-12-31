@@ -1,3 +1,4 @@
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -6,6 +7,10 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Choices } from './Choices';
 import { Playground } from './Playground';
 import { Recipes } from './Recipes';
+
+// Stays until the first model is ready, so the app opens in one go.
+SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ fade: true, duration: 250 });
 
 const pages = ['playground', 'recipes'] as const;
 
@@ -17,7 +22,7 @@ export default function App() {
       <View style={styles.pages}>
         <Choices options={pages} selected={page} onSelect={setPage} />
       </View>
-      {page === 'playground' ? <Playground /> : <Recipes />}
+      {page === 'playground' ? <Playground onReady={SplashScreen.hide} /> : <Recipes />}
     </GestureHandlerRootView>
   );
 }

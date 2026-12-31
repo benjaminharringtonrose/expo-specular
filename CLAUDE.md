@@ -15,6 +15,7 @@ model, the labels and the mode. Everything that moves runs natively.
 | `example/recipes/` | Small components that the docs show as they are, so keep them short and self-contained |
 | `docs/` | The VitePress site. Published from `main` by `docs.yml` |
 | `scripts/models/` | Builds the example's models as `.glb` and `.usdz`. Run `npm run models` |
+| `scripts/icon.mjs` | Makes the example's app icon and launch screen from the logo. Run `npm run icon` |
 
 ## Commands
 
@@ -44,6 +45,9 @@ The example reads `build/`, so run `npm run build` after changing `src/`.
 - **Filament stays at 1.75.1** until Expo's Kotlin compiler can read Kotlin 2.4 libraries.
 - **Filament objects are only used on the main thread**, and destroyed in `SpecularView.destroy()`.
 - **The first `mode` is a starting point, not a transition.** It must not call `onTransitionEnd`.
+- **`onLoad` means the model can be drawn right away.** The first picture is slow to prepare, so iOS uses
+  `prepare` and Android draws one out of sight (`warmUp`). Apps hide their launch screen on `onLoad`, and
+  while that shows, Android's view has no surface.
 - **`modelTransform` goes to native code as it is.** Reanimated sets it on the UI thread, past
   `SpecularView.tsx`, so anything JavaScript did to it first would be skipped.
 - **`flat` ends exactly at the front, without rounding errors**, because apps swap in a picture there.

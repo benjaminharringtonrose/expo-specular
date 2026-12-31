@@ -34,6 +34,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   var modelTransform = [[String: Any]]() { didSet { readTransform() } }
 
   private let sceneView = SCNView(frame: .zero)
+  private let scene = SCNScene()
   private let pivot = SCNNode()
   private let cameraNode = SCNNode()
   private let camera = SCNCamera()
@@ -45,6 +46,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   private var loadedUri: URL?
   private var loadNumber = 0
   private var model: SCNNode?
+  private var isModelReady = false
   private var modelSize = SIMD3<Float>.zero
   private var labeledParts = [String: LabeledPart]()
   private var frameIsStale = true
@@ -57,15 +59,12 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     super.init(appContext: appContext)
     clipsToBounds = true
 
-    let scene = SCNScene()
     scene.lightingEnvironment.contents = StudioEnvironment.makeImage()
     camera.projectionDirection = .vertical
     cameraNode.camera = camera
     scene.rootNode.addChildNode(cameraNode)
     scene.rootNode.addChildNode(pivot)
 
-    sceneView.scene = scene
-    sceneView.pointOfView = cameraNode
     sceneView.antialiasingMode = .multisampling4X
     sceneView.backgroundColor = .clear
     sceneView.isOpaque = false
@@ -109,7 +108,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     if modelUri != loadedUri {
       // The new labels are for the new model, not for the one that is leaving.
       load()
-    } else if model != nil {
+    } else if isModelReady {
       motion.setMode(mode)
       drawLabels()
     }
@@ -141,6 +140,8 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     let number = loadNumber
     model?.removeFromParentNode()
     model = nil
+    isModelReady = false
+    sceneView.scene = nil
     guard let url = modelUri else { return }
 
     DispatchQueue.global(qos: .userInitiated).async {
@@ -181,13 +182,30 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     modelSize = size
     pivot.addChildNode(node)
     model = node
+    labeledParts = [:]
+    drawLabels()
+
+    // Drawing a new scene right away makes the whole app wait while SceneKit gets it ready.
+    let number = loadNumber
+    sceneView.prepare([scene]) { _ in
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.loadNumber == number else { return }
+        self.start()
+      }
+    }
+  }
+
+  private func start() {
+    isModelReady = true
+    sceneView.scene = scene
+    sceneView.pointOfView = cameraNode
 
     // The first mode is where the model starts, not a transition.
     motion = MotionController(mode: mode)
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
     readReduceMotion()
-    labeledParts = [:]
+    // Labels can have changed in the meantime.
     drawLabels()
     place()
     redraw()
@@ -264,7 +282,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   @objc private func frameWillStart(_ link: CADisplayLink) {
     // Nothing moves and nothing changed, so the last picture is still right. Whatever changes that
     // calls `redraw`.
-    if model == nil || (motion.isResting && !frameIsStale) {
+    if !isModelReady || (motion.isResting && !frameIsStale) {
       lastFrame = nil
       link.isPaused = true
       return
@@ -353,7 +371,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
 
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     guard recognizer === pan else { return super.gestureRecognizerShouldBegin(recognizer) }
-    guard model != nil, motion.canDrag else { return false }
+    guard isModelReady, motion.canDrag else { return false }
     // Leave mostly vertical drags to a scroll view around this one.
     let velocity = pan.velocity(in: self)
     return abs(velocity.x) > abs(velocity.y) || !isInsideVerticalScroll

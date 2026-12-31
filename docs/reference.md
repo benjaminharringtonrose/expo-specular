@@ -13,7 +13,7 @@ behind it.
 | `fill` | `number` | `0.8` | How much of the view the front of the model fills, from 0 to 1. |
 | `gestureEnabled` | `boolean` | `true` | Lets people turn the model with a finger. |
 | `afterDrag` | `'return' \| 'stay'` | `'return'` | What happens after a drag while `idle`. |
-| `onLoad` | `() => void` | | The model is ready and on screen. |
+| `onLoad` | `() => void` | | The model is ready to be seen. A good moment to [hide the launch screen](./guide/recipes#open-the-app-in-one-go). |
 | `onError` | `({ message }) => void` | | Something is wrong with the model, a label or a transform. See [Troubleshooting](./guide/troubleshooting#what-the-messages-mean). |
 | `onTransitionEnd` | `({ mode }) => void` | | A transition started by changing `mode` has finished. |
 

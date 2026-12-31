@@ -20,6 +20,7 @@ import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.Colors
 import com.google.android.filament.EntityManager
+import com.google.android.filament.Fence
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
@@ -99,6 +100,9 @@ class SpecularView(context: Context, appContext: AppContext) :
   private var loadNumber = 0
   private var asset: FilamentAsset? = null
   private var isModelReady = false
+  private var hasLoaded = false
+  private var hiddenTarget: SwapChain? = null
+  private var warmUpFence: Fence? = null
   private var center = FloatArray(3)
   private var halfSize = FloatArray(3)
   private val labeledParts = mutableMapOf<String, LabeledPart>()
@@ -207,7 +211,41 @@ class SpecularView(context: Context, appContext: AppContext) :
     readReduceMotion()
     frameIsStale = true
     drawLabels()
-    onLoad(emptyMap())
+  }
+
+  /**
+   * Filament draws on a thread of its own, and only gets its materials ready for the first picture.
+   * That can take a second, so `onLoad` waits for it. While the app holds its launch screen, this
+   * view has no surface yet, and the picture is drawn where nobody sees it.
+   */
+  private fun warmUp(frameTimeNanos: Long) {
+    val fence = warmUpFence
+    if (fence == null) {
+      val target = swapChain ?: hiddenTarget ?: engine
+        .createSwapChain(HIDDEN_SIZE, HIDDEN_SIZE, uiHelper.swapChainFlags)
+        .also {
+          hiddenTarget = it
+          view.viewport = Viewport(0, 0, HIDDEN_SIZE, HIDDEN_SIZE)
+        }
+      if (!renderer.beginFrame(target, frameTimeNanos)) return
+      place()
+      renderer.render(view)
+      renderer.endFrame()
+      warmUpFence = engine.createFence()
+      engine.flush()
+    } else if (fence.wait(Fence.Mode.DONT_FLUSH, 0) != Fence.FenceStatus.TIMEOUT_EXPIRED) {
+      endWarmUp()
+      hasLoaded = true
+      redraw()
+      onLoad(emptyMap())
+    }
+  }
+
+  private fun endWarmUp() {
+    warmUpFence?.let(engine::destroyFence)
+    warmUpFence = null
+    hiddenTarget?.let(engine::destroySwapChain)
+    hiddenTarget = null
   }
 
   private fun removeModel() {
@@ -221,6 +259,8 @@ class SpecularView(context: Context, appContext: AppContext) :
     labeledParts.clear()
     this.asset = null
     isModelReady = false
+    hasLoaded = false
+    endWarmUp()
     frameIsStale = true
   }
 
@@ -320,6 +360,13 @@ class SpecularView(context: Context, appContext: AppContext) :
     if (!isRunning) return
     asset?.let { if (!isModelReady) continueLoading(it) }
     if (asset != null && !isModelReady) schedule()
+
+    if (isModelReady && !hasLoaded) {
+      // The model starts to move when it can be seen.
+      lastFrameNanos = 0
+      warmUp(frameTimeNanos)
+      return schedule()
+    }
 
     // Without a surface there is nothing to draw on. Getting one calls `redraw`.
     val swapChain = swapChain ?: return
@@ -596,5 +643,8 @@ class SpecularView(context: Context, appContext: AppContext) :
 
     /** How long to wait before looking again whether the view is on screen. */
     const val LOOK_MILLIS = 100L
+
+    /** In pixels. Only what is drawn matters, not how large. */
+    const val HIDDEN_SIZE = 64
   }
 }
