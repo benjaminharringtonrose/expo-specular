@@ -62,7 +62,6 @@ to run** on it first.
 
 This relies on three settings:
 
-- On npm, the package trusts this repository's `release.yml`, and allows it to `npm publish`. npm only
-  offers that for packages that exist, so the first version has to be published by hand.
+- On npm, the package trusts this repository's `release.yml`, and allows it to `npm publish`.
 - In the repository settings, under Actions, workflows may create pull requests.
 - The repository variable `NPM_RELEASE` is `true`. Set it to anything else to stop releases.
