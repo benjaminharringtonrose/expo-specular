@@ -66,16 +66,40 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
   private var isTransitioning = false
   private var isHeld = false
 
+  /**
+   * Frames rarely end exactly on a step. Without going part of the way to the last one, some frames
+   * would move a step more than others, and that looks uneven.
+   */
   val pose: Pose
+    get() {
+      val latest = latest
+      val part = leftover / TIME_STEP
+      return Pose(
+        yaw = earlier.yaw + (latest.yaw - earlier.yaw) * part,
+        pitch = earlier.pitch + (latest.pitch - earlier.pitch) * part,
+        flatness = earlier.flatness + (latest.flatness - earlier.flatness) * part
+      )
+    }
+
+  private val latest: Pose
     get() = Pose(
       yaw = yaw.value + swayWeight * 0.07 * sin(2 * PI * swayTime / 6),
       pitch = pitch.value + swayWeight * 0.035 * sin(2 * PI * swayTime / 4.3),
       flatness = flatness.value.coerceIn(0.0, 1.0)
     )
 
+  /** The pose one step before `latest`. */
+  private var earlier = latest
+
   /** True when nothing will move until the next call, so drawing can stop. */
   val isResting: Boolean
     get() = (!canDrag || isHeld) && !isTransitioning
+
+  /** True when the model only sways. That is so slow that fewer frames look the same. */
+  val isCalm: Boolean
+    get() = mode == MotionMode.IDLE && !isDragging && !isTransitioning &&
+      abs(yaw.value - restYaw) < 0.01 && abs(yaw.velocity) < 0.01 &&
+      abs(pitch.value - restPitch) < 0.01 && abs(pitch.velocity) < 0.01
 
   /** The other modes hold the model still at the front. */
   val canDrag: Boolean
@@ -116,6 +140,7 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
     isDragging = true
     isUpsideDown = cos(pitch.value) < 0
     isHeld = false
+    earlier = latest
     return true
   }
 
@@ -124,6 +149,7 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
     // Turning an upside down model the usual way would move it against the finger.
     yaw.value += if (isUpsideDown) -deltaYaw else deltaYaw
     pitch.value = limited(pitch.value + deltaPitch, pitch.value)
+    earlier = latest
   }
 
   /** Velocities are in radians per second. */
@@ -151,6 +177,7 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
     // Fixed steps give the same motion at 60 and 120 frames per second.
     while (leftover >= TIME_STEP) {
       leftover -= TIME_STEP
+      earlier = latest
       step()
       finished = finishIfSettled() || finished
     }
@@ -204,6 +231,7 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
       flatness.velocity = 0.0
       swayWeight = 0.0
       swayTime = 0.0
+      earlier = latest
     }
     isTransitioning = false
     return true

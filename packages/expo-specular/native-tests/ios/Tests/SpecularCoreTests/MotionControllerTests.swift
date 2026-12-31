@@ -173,9 +173,40 @@ final class MotionControllerTests: XCTestCase {
     XCTAssertEqual(finalYaw(fps: 60), finalYaw(fps: 120), accuracy: 0.01)
   }
 
+  func testMovesTheSameAmountInEveryFrame() {
+    // 90 frames per second don't line up with the steps inside.
+    for fps in [59.94, 60, 90, 120, 144] {
+      let motion = MotionController(mode: .spinning)
+      _ = run(motion, seconds: 5, fps: fps)
+      var last = motion.pose.yaw
+      for _ in 0..<200 {
+        _ = motion.advance(by: 1 / fps)
+        XCTAssertEqual((motion.pose.yaw - last) * fps, motion.spinSpeed, accuracy: 0.001)
+        last = motion.pose.yaw
+      }
+    }
+  }
+
+  func testIsOnlyCalmWhileSwaying() {
+    let motion = MotionController()
+    _ = run(motion, seconds: 2)
+    XCTAssertTrue(motion.isCalm)
+    motion.beginDrag()
+    XCTAssertFalse(motion.isCalm)
+    motion.drag(yaw: 1, pitch: 0)
+    motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
+    XCTAssertFalse(motion.isCalm, "still on its way back")
+    _ = run(motion, seconds: 3)
+    XCTAssertTrue(motion.isCalm)
+    motion.setMode(.spinning)
+    XCTAssertFalse(motion.isCalm)
+    _ = run(motion, seconds: 3)
+    XCTAssertFalse(motion.isCalm)
+  }
+
   func testNothingJumpsWhenADragStarts() {
     let motion = MotionController()
-    _ = run(motion, seconds: 1.5)
+    _ = run(motion, seconds: 1.5, fps: 90)
     let before = motion.pose
     motion.beginDrag()
     XCTAssertEqual(motion.pose, before)

@@ -37,7 +37,8 @@ published by themselves.
 ## Two copies of the core
 
 `ios/Core` and `android/.../core` hold the same code in Swift and Kotlin: how the model moves, where
-the camera stands, and the light. They don't know about SceneKit or Filament. Change both together.
+the camera stands, and how `modelTransform` is read. They don't know about SceneKit or Filament.
+Change both together.
 
 `fixtures/motion.json` holds both to the same numbers. After a deliberate change to the motion, record
 new ones and look at the difference:
@@ -45,6 +46,11 @@ new ones and look at the difference:
 ```sh
 RECORD=1 npm run test:ios
 ```
+
+The light is only written in Swift, in `StudioLight.swift`. SceneKit works out the reflections while the
+app runs. In Filament that froze the app for over a second, so Android gets them ready-made, in
+`android/src/main/assets/expo-specular/studio.bin`. The command above also writes that file, and a test
+fails when it doesn't match the light.
 
 ## Making a change
 

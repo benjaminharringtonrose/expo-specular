@@ -36,6 +36,10 @@ The example reads `build/`, so run `npm run build` after changing `src/`.
   on screen, one often stays empty (seen on iOS 17, 18 and 26). `RealityRenderer` can crash in
   `AssetManager::updateLoadRequests` when one view draws while another loads. Before going back, mount
   and unmount three views twice a second for a minute.
+- **Whatever changes the picture must call `redraw()`.** Views stop drawing while nothing moves, and look
+  for work again only then. They also skip drawing while they're off screen.
+- **Android's light is a file that `RECORD=1 npm run test:ios` makes** from `StudioLight.swift`. Don't
+  bring back `filament-utils` to work it out in the app: that froze the first screen.
 - **`Core` never imports SceneKit, Filament, UIKit or Android.** Its tests run without a device.
 - **Filament stays at 1.75.1** until Expo's Kotlin compiler can read Kotlin 2.4 libraries.
 - **Filament objects are only used on the main thread**, and destroyed in `SpecularView.destroy()`.

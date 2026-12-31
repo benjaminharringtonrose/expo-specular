@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.opengl.Matrix
 import android.os.Build
@@ -36,7 +37,7 @@ import expo.modules.specular.core.CameraRig
 import expo.modules.specular.core.ModelTransform
 import expo.modules.specular.core.MotionController
 import expo.modules.specular.core.MotionMode
-import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 import kotlin.math.PI
@@ -50,14 +51,13 @@ class SpecularView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext),
   Choreographer.FrameCallback,
   UiHelper.RendererCallback {
-  /** A label that is on the model, and what that part looked like before. */
-  private class DrawnLabel(
-    val label: Label,
-    val entity: Int = 0,
-    val original: MaterialInstance? = null,
-    val material: MaterialInstance? = null,
-    val texture: Texture? = null
-  )
+  /** A part of the model with a label on it. Entity 0 means that the model has no such part. */
+  private class LabeledPart(val entity: Int) {
+    var label: Label? = null
+    var original: MaterialInstance? = null
+    var material: MaterialInstance? = null
+    var texture: Texture? = null
+  }
 
   private val onLoad by EventDispatcher()
   private val onError by EventDispatcher()
@@ -80,7 +80,7 @@ class SpecularView(context: Context, appContext: AppContext) :
       readTransform()
     }
 
-  private val filament = FilamentContext.acquire()
+  private val filament = FilamentContext.acquire(context.assets)
   private val engine = filament.engine
   private val renderer = engine.createRenderer()
   private val scene = engine.createScene()
@@ -99,10 +99,15 @@ class SpecularView(context: Context, appContext: AppContext) :
   private var loadNumber = 0
   private var asset: FilamentAsset? = null
   private var isModelReady = false
-  private val drawnLabels = mutableMapOf<String, DrawnLabel>()
+  private var center = FloatArray(3)
+  private var halfSize = FloatArray(3)
+  private val labeledParts = mutableMapOf<String, LabeledPart>()
   private var frameIsStale = true
   private var lastFrameNanos = 0L
   private var isRunning = false
+  private var isScheduled = false
+  private var isSeen = true
+  private var lastLookNanos = 0L
   private var isDestroyed = false
 
   init {
@@ -112,6 +117,7 @@ class SpecularView(context: Context, appContext: AppContext) :
     view.camera = camera
     view.blendMode = View.BlendMode.TRANSLUCENT
     view.colorGrading = filament.colorGrading
+    view.setShadowingEnabled(false)
     view.multiSampleAntiAliasingOptions =
       View.MultiSampleAntiAliasingOptions().apply { enabled = true }
     renderer.clearOptions = Renderer.ClearOptions().apply { clear = true }
@@ -125,7 +131,6 @@ class SpecularView(context: Context, appContext: AppContext) :
   fun propsDidUpdate() {
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
-    frameIsStale = true
     if (modelUri != loadedUri) {
       // The new labels are for the new model, not for the one that is leaving.
       load()
@@ -133,6 +138,8 @@ class SpecularView(context: Context, appContext: AppContext) :
       motion.setMode(mode)
       drawLabels()
     }
+    if (!gestureEnabled || !motion.canDrag) stopDragging()
+    redraw()
   }
 
   private fun readTransform() {
@@ -155,8 +162,11 @@ class SpecularView(context: Context, appContext: AppContext) :
     val path = modelUri?.let { Uri.parse(it).path } ?: return
     thread(name = "expo-specular-load") {
       val result = runCatching {
-        val bytes = File(path).readBytes()
-        ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() }
+        FileInputStream(path).channel.use { file ->
+          val bytes = ByteBuffer.allocateDirect(file.size().toInt())
+          while (bytes.hasRemaining() && file.read(bytes) >= 0) continue
+          bytes.apply { flip() }
+        }
       }
       post {
         if (isDestroyed || number != loadNumber) return@post
@@ -176,13 +186,17 @@ class SpecularView(context: Context, appContext: AppContext) :
     if (!resourceLoader.asyncBeginLoad(asset)) {
       removeModel()
       fail("The pictures in the model could not be opened.")
+      return
     }
+    schedule()
   }
 
   private fun continueLoading(asset: FilamentAsset) {
     resourceLoader.asyncUpdateLoad()
     if (resourceLoader.asyncGetLoadProgress() < 1f) return
     asset.releaseSourceData()
+    center = asset.boundingBox.center
+    halfSize = asset.boundingBox.halfExtent
     scene.addEntities(asset.entities)
     isModelReady = true
 
@@ -198,12 +212,13 @@ class SpecularView(context: Context, appContext: AppContext) :
 
   private fun removeModel() {
     val asset = asset ?: return
+    stopDragging()
     if (!isModelReady) resourceLoader.asyncCancelLoad()
     scene.removeEntities(asset.entities)
     filament.assetLoader.destroyAsset(asset)
     // After the asset, because its parts were still using them.
-    drawnLabels.values.forEach(::destroy)
-    drawnLabels.clear()
+    labeledParts.values.forEach(::destroy)
+    labeledParts.clear()
     this.asset = null
     isModelReady = false
     frameIsStale = true
@@ -213,71 +228,74 @@ class SpecularView(context: Context, appContext: AppContext) :
   private fun drawLabels() {
     val asset = asset ?: return
     val renderables = engine.renderableManager
-    drawnLabels.filter { (part, drawn) -> labels[part] != drawn.label }.forEach { (part, drawn) ->
-      if (drawn.entity != 0) {
-        val renderable = renderables.getInstance(drawn.entity)
+    labeledParts.filterKeys { it !in labels }.forEach { (name, part) ->
+      if (part.entity != 0) {
+        val renderable = renderables.getInstance(part.entity)
         renderables.setLayerMask(renderable, 0xff, 1)
-        drawn.original?.let { renderables.setMaterialInstanceAt(renderable, 0, it) }
+        part.original?.let { renderables.setMaterialInstanceAt(renderable, 0, it) }
       }
-      destroy(drawn)
-      drawnLabels.remove(part)
+      destroy(part)
+      labeledParts.remove(name)
     }
-    for ((part, label) in labels) {
-      if (part in drawnLabels) continue
-      val entity = asset.getFirstEntityByName(part)
-      if (entity != 0 && renderables.hasComponent(entity)) {
-        drawnLabels[part] = draw(label, entity)
-      } else {
-        drawnLabels[part] = DrawnLabel(label)
-        if (label.text.isNotEmpty()) {
-          fail("The model has no part called \"$part\" to put a label on.")
-        }
+    for ((name, label) in labels) {
+      val part = labeledParts.getOrPut(name) {
+        val entity = asset.getFirstEntityByName(name)
+        LabeledPart(if (entity != 0 && renderables.hasComponent(entity)) entity else 0)
+      }
+      if (part.label == label) continue
+      part.label = label
+      if (part.entity != 0) {
+        draw(label, part)
+      } else if (label.text.isNotEmpty()) {
+        fail("The model has no part called \"$name\" to put a label on.")
       }
     }
   }
 
-  private fun draw(label: Label, entity: Int): DrawnLabel {
+  private fun draw(label: Label, part: LabeledPart) {
     val renderables = engine.renderableManager
-    val renderable = renderables.getInstance(entity)
-    if (label.text.isEmpty()) {
-      renderables.setLayerMask(renderable, 0xff, 0)
-      return DrawnLabel(label, entity)
-    }
+    val renderable = renderables.getInstance(part.entity)
+    renderables.setLayerMask(renderable, 0xff, if (label.text.isEmpty()) 0 else 1)
+    if (label.text.isEmpty()) return
 
-    val bounds = renderables.getAxisAlignedBoundingBox(renderable, Box())
-    val sides = bounds.halfExtent.sortedDescending()
-    val aspect = sides[0].toDouble() / max(sides[1].toDouble(), 1e-9)
-    val texture = LabelTexture.create(engine, context.assets, label, aspect)
-    val color = label.color ?: Color.WHITE
-    // Parts can share a material, and every label needs its own.
-    val original = renderables.getMaterialInstanceAt(renderable, 0)
-    val material = MaterialInstance.duplicate(original, "label").apply {
-      setParameter("baseColorIndex", 0)
-      setParameter(
-        "baseColorMap",
-        texture,
-        TextureSampler(
-          TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
-          TextureSampler.MagFilter.LINEAR,
-          TextureSampler.WrapMode.CLAMP_TO_EDGE
-        ).apply { anisotropy = 8f }
-      )
-      setParameter(
-        "baseColorFactor",
-        Colors.RgbaType.SRGB,
-        Color.red(color) / 255f,
-        Color.green(color) / 255f,
-        Color.blue(color) / 255f,
-        Color.alpha(color) / 255f
-      )
+    val texture = part.texture ?: run {
+      val sides = renderables.getAxisAlignedBoundingBox(renderable, Box())
+        .halfExtent.sortedDescending()
+      val aspect = sides[0].toDouble() / max(sides[1].toDouble(), 1e-9)
+      LabelTexture.create(engine, aspect).also { part.texture = it }
     }
-    renderables.setMaterialInstanceAt(renderable, 0, material)
-    return DrawnLabel(label, entity, original, material, texture)
+    LabelTexture.draw(texture, engine, context.assets, label)
+    val material = part.material ?: run {
+      // Parts can share a material, and every label needs its own.
+      val original = renderables.getMaterialInstanceAt(renderable, 0)
+      part.original = original
+      MaterialInstance.duplicate(original, "label").also {
+        it.setParameter("baseColorIndex", 0)
+        it.setParameter("baseColorMap", texture, labelSampler)
+        renderables.setMaterialInstanceAt(renderable, 0, it)
+        part.material = it
+      }
+    }
+    val color = label.color ?: Color.WHITE
+    material.setParameter(
+      "baseColorFactor",
+      Colors.RgbaType.SRGB,
+      Color.red(color) / 255f,
+      Color.green(color) / 255f,
+      Color.blue(color) / 255f,
+      Color.alpha(color) / 255f
+    )
   }
 
-  private fun destroy(drawn: DrawnLabel) {
-    drawn.material?.let(engine::destroyMaterialInstance)
-    drawn.texture?.let(engine::destroyTexture)
+  private val labelSampler = TextureSampler(
+    TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
+    TextureSampler.MagFilter.LINEAR,
+    TextureSampler.WrapMode.CLAMP_TO_EDGE
+  ).apply { anisotropy = 8f }
+
+  private fun destroy(part: LabeledPart) {
+    part.material?.let(engine::destroyMaterialInstance)
+    part.texture?.let(engine::destroyTexture)
   }
 
   private fun fail(message: String) = onError(mapOf("message" to message))
@@ -285,33 +303,72 @@ class SpecularView(context: Context, appContext: AppContext) :
   // endregion
   // region Every frame
 
+  /** Draws at least one more picture. */
+  private fun redraw() {
+    frameIsStale = true
+    schedule()
+  }
+
+  private fun schedule(delayMillis: Long = 0) {
+    if (!isRunning || isScheduled) return
+    isScheduled = true
+    Choreographer.getInstance().postFrameCallbackDelayed(this, delayMillis)
+  }
+
   override fun doFrame(frameTimeNanos: Long) {
+    isScheduled = false
     if (!isRunning) return
-    Choreographer.getInstance().postFrameCallback(this)
-    val seconds = if (lastFrameNanos == 0L) 0.0 else (frameTimeNanos - lastFrameNanos) / 1e9
-    lastFrameNanos = frameTimeNanos
-
     asset?.let { if (!isModelReady) continueLoading(it) }
-    val swapChain = swapChain ?: return
-    if (!uiHelper.isReadyToRender) return
-    // Nothing moves and nothing changed, so the last picture is still right.
-    if (!frameIsStale && (!isModelReady || motion.isResting)) return
+    if (asset != null && !isModelReady) schedule()
 
-    val finished = isModelReady && motion.advance(seconds)
-    if (isModelReady) place()
-    if (renderer.beginFrame(swapChain, frameTimeNanos)) {
-      renderer.render(view)
-      renderer.endFrame()
-      frameIsStale = false
+    // Without a surface there is nothing to draw on. Getting one calls `redraw`.
+    val swapChain = swapChain ?: return
+    // Nothing moves and nothing changed, so the last picture is still right. Whatever changes that
+    // calls `redraw`.
+    if (!frameIsStale && (!isModelReady || motion.isResting)) {
+      lastFrameNanos = 0
+      return
+    }
+
+    val nanos = if (lastFrameNanos == 0L) 0L else frameTimeNanos - lastFrameNanos
+    if (motion.isCalm && !frameIsStale && nanos in 1 until CALM_FRAME_NANOS) return schedule()
+    lastFrameNanos = frameTimeNanos
+    val finished = isModelReady && motion.advance(nanos / 1e9)
+
+    if (isOnScreen(frameTimeNanos)) {
+      // Stays stale when Filament skips this frame, or the last one of a movement could get lost.
+      frameIsStale = true
+      if (isModelReady) place()
+      if (uiHelper.isReadyToRender && renderer.beginFrame(swapChain, frameTimeNanos)) {
+        renderer.render(view)
+        renderer.endFrame()
+        frameIsStale = false
+      }
+      schedule()
+    } else {
+      // Time goes on, so changes of mode still finish.
+      frameIsStale = true
+      schedule(LOOK_MILLIS)
     }
     if (finished) onTransitionEnd(mapOf("mode" to motion.mode.name.lowercase()))
+  }
+
+  /** False when the view is scrolled away or see-through. Only looks a few times per second. */
+  private fun isOnScreen(nanos: Long): Boolean {
+    if (nanos - lastLookNanos >= LOOK_MILLIS * 1_000_000) {
+      lastLookNanos = nanos
+      isSeen = isShown && getGlobalVisibleRect(Rect()) &&
+        generateSequence<Any>(this) { (it as? android.view.View)?.parent }
+          .none { it is android.view.View && it.alpha == 0f }
+    }
+    return isSeen
   }
 
   private fun place() {
     val asset = asset ?: return
     val pose = motion.pose
-    val (centerX, centerY, centerZ) = asset.boundingBox.center
-    val (halfX, halfY, halfZ) = asset.boundingBox.halfExtent
+    val (centerX, centerY, centerZ) = center
+    val (halfX, halfY, halfZ) = halfSize
 
     // Pitch after yaw, around the middle of the model. Columns first.
     val (sy, cy) = sin(pose.yaw).toFloat() to cos(pose.yaw).toFloat()
@@ -359,7 +416,7 @@ class SpecularView(context: Context, appContext: AppContext) :
   override fun onNativeWindowChanged(surface: Surface) {
     swapChain?.let(engine::destroySwapChain)
     swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
-    frameIsStale = true
+    redraw()
   }
 
   override fun onDetachedFromSurface() {
@@ -373,7 +430,7 @@ class SpecularView(context: Context, appContext: AppContext) :
 
   override fun onResized(width: Int, height: Int) {
     view.viewport = Viewport(0, 0, width, height)
-    frameIsStale = true
+    redraw()
   }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -407,13 +464,14 @@ class SpecularView(context: Context, appContext: AppContext) :
     if (isRunning || isDestroyed) return
     isRunning = true
     lastFrameNanos = 0
-    frameIsStale = true
+    lastLookNanos = 0
     readReduceMotion()
-    Choreographer.getInstance().postFrameCallback(this)
+    redraw()
   }
 
   private fun stop() {
     isRunning = false
+    isScheduled = false
     Choreographer.getInstance().removeFrameCallback(this)
   }
 
@@ -442,67 +500,101 @@ class SpecularView(context: Context, appContext: AppContext) :
 
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
   private var velocityTracker: VelocityTracker? = null
+  private var finger = MotionEvent.INVALID_POINTER_ID
   private var lastX = 0f
   private var lastY = 0f
   private var isDragging = false
+  private var hasToldReact = false
 
   private fun isInsideVerticalScroll() =
     generateSequence(parent) { it.parent }
       .filterIsInstance<android.view.View>()
       .any { it.canScrollVertically(1) || it.canScrollVertically(-1) }
 
+  private fun follow(event: MotionEvent, index: Int) {
+    finger = event.getPointerId(index)
+    lastX = event.getX(index)
+    lastY = event.getY(index)
+  }
+
+  /** Lets go without a throw. */
+  private fun stopDragging() {
+    if (!isDragging) return
+    isDragging = false
+    motion.endDrag(0.0, 0.0)
+    redraw()
+  }
+
   @SuppressLint("ClickableViewAccessibility") // Turning the model is only for looks.
   override fun onTouchEvent(event: MotionEvent): Boolean {
-    if (!gestureEnabled || !isModelReady) return super.onTouchEvent(event)
-    // Dragging across the whole view is half a turn.
-    val turn = PI / max(width, 1)
+    val canDrag = gestureEnabled && isModelReady && motion.canDrag
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      if (!canDrag) return super.onTouchEvent(event)
+      follow(event, 0)
+      velocityTracker?.recycle()
+      velocityTracker = VelocityTracker.obtain()
+    }
+    val tracker = velocityTracker ?: return super.onTouchEvent(event)
+    tracker.addMovement(event)
     when (event.actionMasked) {
-      MotionEvent.ACTION_DOWN -> {
-        if (!motion.canDrag) return super.onTouchEvent(event)
-        lastX = event.x
-        lastY = event.y
-        velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
+      MotionEvent.ACTION_MOVE -> {
+        val index = event.findPointerIndex(finger)
+        if (canDrag && index >= 0) moveTo(event, event.getX(index), event.getY(index))
       }
 
-      MotionEvent.ACTION_MOVE -> {
-        velocityTracker?.addMovement(event)
-        val dx = event.x - lastX
-        val dy = event.y - lastY
-        if (!isDragging) {
-          // Leave mostly vertical drags to a scroll view around this one.
-          val isSideways = abs(dx) >= touchSlop && abs(dx) >= abs(dy)
-          val isVertical = abs(dy) >= touchSlop && !isInsideVerticalScroll()
-          if (!(isSideways || isVertical) || !motion.beginDrag()) return true
-          isDragging = true
-          parent?.requestDisallowInterceptTouchEvent(true)
-          NativeGestureUtil.notifyNativeGestureStarted(this, event)
-        } else {
-          motion.drag(dx * turn, dy * turn)
-        }
-        lastX = event.x
-        lastY = event.y
+      // Another finger takes over, from where it is now.
+      MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == finger) {
+        follow(event, if (event.actionIndex == 0) 1 else 0)
       }
 
       MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-        if (isDragging) {
-          val tracker = velocityTracker
-          if (event.actionMasked == MotionEvent.ACTION_UP && tracker != null) {
-            tracker.addMovement(event)
-            tracker.computeCurrentVelocity(1000)
-            motion.endDrag(tracker.xVelocity * turn, tracker.yVelocity * turn)
-          } else {
-            motion.endDrag(0.0, 0.0)
-          }
-          frameIsStale = true
-          NativeGestureUtil.notifyNativeGestureEnded(this, event)
+        if (isDragging && event.actionMasked == MotionEvent.ACTION_UP) {
+          val turn = turnPerPixel()
+          tracker.computeCurrentVelocity(1000)
+          isDragging = false
+          motion.endDrag(tracker.getXVelocity(finger) * turn, tracker.getYVelocity(finger) * turn)
+          redraw()
         }
-        isDragging = false
-        velocityTracker?.recycle()
+        stopDragging()
+        if (hasToldReact) NativeGestureUtil.notifyNativeGestureEnded(this, event)
+        hasToldReact = false
+        tracker.recycle()
         velocityTracker = null
       }
     }
     return true
   }
 
+  private fun moveTo(event: MotionEvent, x: Float, y: Float) {
+    val dx = x - lastX
+    val dy = y - lastY
+    if (isDragging) {
+      motion.drag(dx * turnPerPixel(), dy * turnPerPixel())
+    } else {
+      // Leave mostly vertical drags to a scroll view around this one.
+      val isSideways = abs(dx) >= touchSlop && abs(dx) >= abs(dy)
+      val isVertical = abs(dy) >= touchSlop && !isInsideVerticalScroll()
+      if (!(isSideways || isVertical) || !motion.beginDrag()) return
+      isDragging = true
+      parent?.requestDisallowInterceptTouchEvent(true)
+      if (!hasToldReact) NativeGestureUtil.notifyNativeGestureStarted(this, event)
+      hasToldReact = true
+    }
+    lastX = x
+    lastY = y
+    redraw()
+  }
+
+  /** Dragging across the whole view is half a turn. */
+  private fun turnPerPixel() = PI / max(width, 1)
+
   // endregion
+
+  private companion object {
+    /** Swaying is so slow that 30 frames per second look the same. A bit less, to not miss one. */
+    const val CALM_FRAME_NANOS = 31_000_000L
+
+    /** How long to wait before looking again whether the view is on screen. */
+    const val LOOK_MILLIS = 100L
+  }
 }

@@ -80,6 +80,14 @@ if (Platform.OS === 'web') {
     expect(native().modelUri).toBe('file:///remote');
   });
 
+  it('shows a model that is already on the device at once', async () => {
+    const downloadAsync = jest.fn();
+    fromModule.mockReturnValue({ downloaded: true, localUri: 'file:///here', downloadAsync });
+    await render(<SpecularView testID="card" model={{ [platform]: 7 }} />);
+    expect(native().modelUri).toBe('file:///here');
+    expect(downloadAsync).not.toHaveBeenCalled();
+  });
+
   it('ignores a download that finishes after the model has changed', async () => {
     let finish = (_: { localUri: string }) => {};
     fromModule.mockReturnValue({
