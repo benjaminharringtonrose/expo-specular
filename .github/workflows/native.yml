@@ -11,6 +11,7 @@ on:
       - "packages/expo-specular/ios/**"
       - "packages/expo-specular/fixtures/**"
       - "packages/expo-specular/expo-module.config.json"
+      - "packages/expo-specular/metro.cjs"
       - "example/app.json"
       - "example/package.json"
       - "package-lock.json"
@@ -45,8 +46,9 @@ jobs:
       - run: npm run build
       - run: npx expo prebuild --platform android --no-install
         working-directory: example
+      # A release build, because it also packs the models. Debug builds get them from Metro.
       - name: Test and build
-        run: ./gradlew :expo-specular:testDebugUnitTest :app:assembleDebug -PreactNativeArchitectures=x86_64
+        run: ./gradlew :expo-specular:testDebugUnitTest :app:assembleRelease -PreactNativeArchitectures=x86_64
         working-directory: example/android
 
   ios:

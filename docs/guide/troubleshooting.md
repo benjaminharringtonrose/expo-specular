@@ -16,6 +16,12 @@ Set `onError` first. It says what is wrong with a model or a label:
 Metro doesn't know about 3D models yet. Add `withSpecular` to `metro.config.js`, as in
 [Getting started](./getting-started#_2-let-metro-bundle-3d-models), and restart Metro.
 
+### `Duplicate resources` in an Android release build
+
+A `.glb` and a `.usdz` with the same name are both in the app. `withSpecular` in `metro.config.js`
+leaves the `.usdz` out. If you already use it, delete `android/app/build` once, because it can still
+hold the old files.
+
 ### The native view or module `Specular` can't be found
 
 You're in Expo Go, or the app was built before you installed the library. Run `npx expo run:ios` or

@@ -1,7 +1,8 @@
 # Making a model
 
 Every model is two files: a `.usdz` for iOS and a `.glb` for Android. SceneKit can't open glTF and
-Filament can't open USDZ. Make both from the same scene, so the platforms match.
+Filament can't open USDZ. Make both from the same scene, so the platforms match, and give them the
+same name, so each platform only bundles its own.
 
 This page uses [Blender](https://www.blender.org/), which is free and writes both. The steps were
 checked with Blender 4.5.
