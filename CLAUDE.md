@@ -12,6 +12,8 @@ model, the labels and the mode. Everything that moves runs natively.
 | `.../fixtures/` | Recorded motion and transforms that both copies must match |
 | `.../native-tests/ios/` | Swift package that tests `ios/Core` on a Mac. Not published |
 | `example/` | Expo app with a debit card, a monster and an atomic nucleus. Needs a development build |
+| `example/recipes/` | Small components that the docs show as they are, so keep them short and self-contained |
+| `docs/` | The VitePress site. Published from `main` by `docs.yml` |
 | `scripts/models/` | Builds the example's models as `.glb` and `.usdz`. Run `npm run models` |
 
 ## Commands
@@ -21,6 +23,8 @@ npm run check          # what CI runs for JavaScript
 npm run test:ios       # Swift core
 npm run test:android   # Kotlin core
 npm run lint:swift
+npm run docs           # the site, while you write
+npm run docs:build     # also fails on dead links
 ```
 
 The example reads `build/`, so run `npm run build` after changing `src/`.
@@ -39,6 +43,9 @@ The example reads `build/`, so run `npm run build` after changing `src/`.
 - **`modelTransform` goes to native code as it is.** Reanimated sets it on the UI thread, past
   `SpecularView.tsx`, so anything JavaScript did to it first would be skipped.
 - **`flat` ends exactly at the front, without rounding errors**, because apps swap in a picture there.
+
+- **The README is also the npm page.** Links and pictures in it need full addresses.
+- **Props are described in `docs/reference.md` and in `Specular.types.ts`.** Change both.
 
 ## Style
 

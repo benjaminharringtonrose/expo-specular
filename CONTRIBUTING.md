@@ -10,8 +10,9 @@ npm run test:android   # Kotlin tests, through the example app
 | Folder | What is in it |
 | --- | --- |
 | `packages/expo-specular` | The library |
-| `example` | An Expo app with a debit card |
-| `scripts` | Builds the card, and helpers |
+| `example` | An Expo app with a playground, and the recipes from the docs |
+| `docs` | The website |
+| `scripts` | Builds the example models, and helpers |
 
 ## Running the example
 
@@ -22,6 +23,16 @@ npm run ios -w expo-specular-example     # or: npm run android
 
 `example/ios` and `example/android` are generated and not in git. Delete them after changing
 `app.json`.
+
+## The website
+
+```sh
+npm run docs
+```
+
+The pages are Markdown, in `docs`. Code in them comes from real files where possible, such as
+`example/recipes`, so it's type-checked and can be tried in the example app. Changes on `main` are
+published by themselves.
 
 ## Two copies of the core
 

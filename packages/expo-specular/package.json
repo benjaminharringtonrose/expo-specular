@@ -4,7 +4,7 @@
   "description": "Native 3D models for Expo: SceneKit on iOS, Filament on Android. Gestures, spinning and flattening run natively.",
   "license": "MIT",
   "author": "Benjamin Rose (https://github.com/benjaminharringtonrose)",
-  "homepage": "https://github.com/benjaminharringtonrose/expo-specular#readme",
+  "homepage": "https://benjaminharringtonrose.github.io/expo-specular/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/benjaminharringtonrose/expo-specular.git",
@@ -15,7 +15,7 @@
     "expo",
     "react-native",
     "3d",
-    "realitykit",
+    "scenekit",
     "filament",
     "gltf",
     "glb",

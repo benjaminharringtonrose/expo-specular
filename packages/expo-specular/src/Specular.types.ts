@@ -75,7 +75,7 @@ export type SpecularViewProps = ViewProps & {
    * @default 'return'
    */
   afterDrag?: 'return' | 'stay';
-  /** The model and its name are ready and on screen. */
+  /** The model and its labels are ready and on screen. */
   onLoad?: () => void;
   onError?: (event: SpecularErrorEvent) => void;
   /** A transition started by changing `mode` has finished. */

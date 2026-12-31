@@ -6,6 +6,7 @@ coverage/
 .swiftpm/
 .gradle/
 .expo/
+docs/.vitepress/cache/
 example/ios/
 example/android/
 expo-env.d.ts

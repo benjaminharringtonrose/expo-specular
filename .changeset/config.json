@@ -10,5 +10,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["expo-specular-example"]
+  "ignore": ["expo-specular-example", "expo-specular-docs"]
 }

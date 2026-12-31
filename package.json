@@ -6,7 +6,8 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "example"
+    "example",
+    "docs"
   ],
   "engines": {
     "node": ">=22"
@@ -25,6 +26,8 @@
     "check:package": "npm run check:package -w expo-specular",
     "check": "npm run lint && npm run build && npm run typecheck && npm test && npm run check:package",
     "models": "node scripts/models/card.mjs && node scripts/models/monster.mjs && node scripts/models/nucleus.mjs",
+    "docs": "npm run dev -w expo-specular-docs",
+    "docs:build": "npm run build -w expo-specular-docs",
     "changeset": "changeset",
     "version-packages": "changeset version && npm install --package-lock-only && biome format --write packages/expo-specular/package.json",
     "release": "npm run build && changeset publish"

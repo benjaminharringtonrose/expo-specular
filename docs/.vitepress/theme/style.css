@@ -1,0 +1,74 @@
+:root {
+  --vp-c-brand-1: #6d3fd1;
+  --vp-c-brand-2: #7f52e0;
+  --vp-c-brand-3: #6d3fd1;
+  --vp-c-brand-soft: rgb(127 82 224 / 14%);
+}
+
+.dark {
+  --vp-c-brand-1: #b79cf5;
+  --vp-c-brand-2: #a282ee;
+  --vp-c-brand-3: #7243d6;
+}
+
+video {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  background: #0b0d12;
+}
+
+/* Small enough to see the models without scrolling. */
+.VPHome .VPHero .heading .name,
+.VPHome .VPHero .heading .text {
+  max-width: none;
+  font-size: clamp(28px, 5vw, 44px);
+  line-height: 1.25;
+}
+
+.VPHome .VPHero .heading .name {
+  white-space: nowrap;
+}
+
+.VPHome .VPHero .tagline {
+  max-width: none;
+  padding-top: 8px;
+  font-size: 18px;
+  line-height: 28px;
+}
+
+.VPHome .VPHero {
+  padding-bottom: 32px;
+}
+
+.VPHome .VPHero .actions {
+  padding-top: 20px;
+}
+
+.hero-clip {
+  max-width: 1152px;
+  margin: 0 auto 48px;
+  padding: 0 24px;
+}
+
+.clip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.clip figure {
+  margin: 0;
+}
+
+.clip figcaption {
+  margin-top: 6px;
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  text-align: center;
+}
+
+.vp-doc img {
+  border-radius: 12px;
+}
