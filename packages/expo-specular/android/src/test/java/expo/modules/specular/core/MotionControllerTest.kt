@@ -43,7 +43,7 @@ class MotionControllerTest {
   }
 
   private fun send(event: JSONObject, motion: MotionController) {
-    if (event.has("phase")) motion.setPhase(MotionPhase.valueOf(event.getString("phase").uppercase()))
+    if (event.has("mode")) motion.setMode(MotionMode.valueOf(event.getString("mode").uppercase()))
     if (event.has("stay")) motion.staysPut = event.getBoolean("stay")
     if (event.optBoolean("begin")) motion.beginDrag()
     event.optJSONArray("drag")?.let { motion.drag(it.getDouble(0), it.getDouble(1)) }
@@ -52,7 +52,7 @@ class MotionControllerTest {
 
   @Test
   fun startingFlatIsAlreadySettled() {
-    val motion = MotionController(MotionPhase.FLAT)
+    val motion = MotionController(MotionMode.FLAT)
     assertTrue(motion.isResting)
     assertFalse(motion.beginDrag())
     assertFalse(motion.advance(0.1))
@@ -63,7 +63,7 @@ class MotionControllerTest {
   fun reduceMotionStopsSwayAndSpin() {
     val motion = MotionController()
     motion.reduceMotion = true
-    motion.setPhase(MotionPhase.SPINNING)
+    motion.setMode(MotionMode.SPINNING)
     val finished = (0 until 120).count { motion.advance(1.0 / 60) }
     assertEquals(1, finished)
     assertEquals(0.0, motion.pose.yaw, 0.0)

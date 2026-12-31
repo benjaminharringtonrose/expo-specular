@@ -5,7 +5,7 @@ import type { ColorValue, ViewProps } from 'react-native';
  * - `spinning`: turns without stopping. People can throw it either way.
  * - `flat`: faces the camera with no perspective, so it looks like a picture. It can't be turned.
  */
-export type SpecularPhase = 'idle' | 'spinning' | 'flat';
+export type SpecularMode = 'idle' | 'spinning' | 'flat';
 
 /** The number `require('./model.glb')` gives, or a `file://` or `https://` address. */
 export type ModelSource = number | string;
@@ -21,7 +21,7 @@ export type NameStyle = {
   textAlign?: 'left' | 'center' | 'right';
 };
 
-export type PhaseEndEvent = { phase: SpecularPhase };
+export type TransitionEndEvent = { mode: SpecularMode };
 export type SpecularErrorEvent = { message: string };
 
 export type SpecularViewProps = ViewProps & {
@@ -33,7 +33,7 @@ export type SpecularViewProps = ViewProps & {
   /** The name of the flat part of the model that shows `name`. @default 'NameSurface' */
   nameSurface?: string;
   /** What the model is doing. Changing it starts a native transition. @default 'idle' */
-  phase?: SpecularPhase;
+  mode?: SpecularMode;
   /** Degrees per second while `spinning`. Negative turns the other way. @default 90 */
   spinSpeed?: number;
   /** How much of the view the front of the model fills, from 0 to 1. @default 0.8 */
@@ -50,6 +50,6 @@ export type SpecularViewProps = ViewProps & {
   /** The model and its name are ready and on screen. */
   onLoad?: () => void;
   onError?: (event: SpecularErrorEvent) => void;
-  /** A transition started by changing `phase` has finished. */
-  onPhaseEnd?: (event: PhaseEndEvent) => void;
+  /** A transition started by changing `mode` has finished. */
+  onTransitionEnd?: (event: TransitionEndEvent) => void;
 };

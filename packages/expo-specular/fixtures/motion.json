@@ -155,11 +155,11 @@
     "events": [
       {
         "frame": 10,
-        "phase": "spinning"
+        "mode": "spinning"
       },
       {
         "frame": 160,
-        "phase": "flat"
+        "mode": "flat"
       }
     ],
     "finishedAt": [87, 229],
@@ -629,7 +629,7 @@
     "events": [
       {
         "frame": 0,
-        "phase": "spinning"
+        "mode": "spinning"
       },
       {
         "begin": true,
@@ -645,7 +645,7 @@
       },
       {
         "frame": 240,
-        "phase": "idle"
+        "mode": "idle"
       }
     ],
     "finishedAt": [166, 292],
@@ -954,7 +954,7 @@
       },
       {
         "frame": 25,
-        "phase": "flat"
+        "mode": "flat"
       },
       {
         "drag": [1, 0],
@@ -966,7 +966,7 @@
       },
       {
         "frame": 200,
-        "phase": "idle"
+        "mode": "idle"
       }
     ],
     "finishedAt": [92, 257],
@@ -1199,7 +1199,7 @@
       },
       {
         "frame": 280,
-        "phase": "flat"
+        "mode": "flat"
       }
     ],
     "finishedAt": [343],

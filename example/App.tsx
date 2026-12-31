@@ -1,4 +1,4 @@
-import { type SpecularPhase, SpecularView } from 'expo-specular';
+import { type SpecularMode, SpecularView } from 'expo-specular';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,7 +7,7 @@ const card = {
   ios: require('./assets/card.usdz'),
   android: require('./assets/card.glb'),
 };
-const phases: SpecularPhase[] = ['idle', 'spinning', 'flat'];
+const modes: SpecularMode[] = ['idle', 'spinning', 'flat'];
 const dragEnds = ['return', 'stay'] as const;
 
 function Choices<T extends string>(props: {
@@ -33,7 +33,7 @@ function Choices<T extends string>(props: {
 }
 
 export default function App() {
-  const [phase, setPhase] = useState<SpecularPhase>('idle');
+  const [mode, setMode] = useState<SpecularMode>('idle');
   const [afterDrag, setAfterDrag] = useState<(typeof dragEnds)[number]>('return');
   const [name, setName] = useState('ADA LOVELACE');
   const [status, setStatus] = useState('Loading');
@@ -46,19 +46,19 @@ export default function App() {
         style={styles.card}
         model={card}
         name={name}
-        phase={phase}
+        mode={mode}
         afterDrag={afterDrag}
         onLoad={() => setStatus('Ready')}
         onError={({ message }) => setStatus(message)}
-        onPhaseEnd={({ phase }) => setStatus(`Finished: ${phase}`)}
+        onTransitionEnd={({ mode }) => setStatus(`Finished: ${mode}`)}
       />
       <Text style={styles.status}>{status}</Text>
       <Choices
-        options={phases}
-        selected={phase}
+        options={modes}
+        selected={mode}
         onSelect={(next) => {
-          if (next === phase) return;
-          setPhase(next);
+          if (next === mode) return;
+          setMode(next);
           setStatus(`Changing to ${next}`);
         }}
       />

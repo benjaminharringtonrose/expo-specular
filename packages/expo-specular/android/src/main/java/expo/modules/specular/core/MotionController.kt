@@ -6,7 +6,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 
-enum class MotionPhase { IDLE, SPINNING, FLAT }
+enum class MotionMode { IDLE, SPINNING, FLAT }
 
 /**
  * @property yaw Rotation around the vertical axis, in radians. Zero faces the camera.
@@ -21,10 +21,10 @@ data class Pose(val yaw: Double, val pitch: Double, val flatness: Double)
  * `MotionController.swift` is the same code in Swift. Change both together:
  * `fixtures/motion.json` holds them to the same numbers.
  *
- * Starts already settled in [phase].
+ * Starts already settled in [mode].
  */
-class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
-  var phase = phase
+class MotionController(mode: MotionMode = MotionMode.IDLE) {
+  var mode = mode
     private set
 
   /** Radians per second. */
@@ -53,7 +53,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
 
   private val yaw = Spring(0.0)
   private val pitch = Spring(0.0)
-  private val flatness = Spring(if (phase == MotionPhase.FLAT) 1.0 else 0.0)
+  private val flatness = Spring(if (mode == MotionMode.FLAT) 1.0 else 0.0)
   private var restYaw = 0.0
   private var spinDirection = 1.0
   private var swayWeight = 0.0
@@ -72,31 +72,31 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
 
   /** True when nothing will move until the next call, so drawing can stop. */
   val isResting: Boolean
-    get() = (phase == MotionPhase.FLAT || isHeld) && !isTransitioning
+    get() = (mode == MotionMode.FLAT || isHeld) && !isTransitioning
 
   private val isSpinning: Boolean
-    get() = phase == MotionPhase.SPINNING && !reduceMotion
+    get() = mode == MotionMode.SPINNING && !reduceMotion
 
   private val flatnessTarget: Double
-    get() = if (phase == MotionPhase.FLAT) 1.0 else 0.0
+    get() = if (mode == MotionMode.FLAT) 1.0 else 0.0
 
-  fun setPhase(next: MotionPhase) {
-    if (next == phase) return
-    phase = next
+  fun setMode(next: MotionMode) {
+    if (next == mode) return
+    mode = next
     isTransitioning = true
     isHeld = false
     restYaw = nearestMultipleOf(2 * PI)
-    if (next == MotionPhase.FLAT) {
+    if (next == MotionMode.FLAT) {
       isDragging = false
     }
-    if (next == MotionPhase.SPINNING) {
+    if (next == MotionMode.SPINNING) {
       spinDirection = if (yaw.velocity < -0.1) -1.0 else 1.0
     }
   }
 
-  /** Returns false when the current phase doesn't allow dragging. */
+  /** Returns false when the current mode doesn't allow dragging. */
   fun beginDrag(): Boolean {
-    if (phase == MotionPhase.FLAT) return false
+    if (mode == MotionMode.FLAT) return false
     // Keep the sway where it is now, so the model doesn't jump under the finger.
     val current = pose
     yaw.value = current.yaw
@@ -120,7 +120,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
   fun endDrag(yawVelocity: Double, pitchVelocity: Double) {
     if (!isDragging) return
     isDragging = false
-    if (staysPut && phase == MotionPhase.IDLE) {
+    if (staysPut && mode == MotionMode.IDLE) {
       isHeld = true
       return
     }
@@ -133,7 +133,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
     }
   }
 
-  /** Moves time forward. Returns true once, when the change to the current phase has finished. */
+  /** Moves time forward. Returns true once, when the change to the current mode has finished. */
   fun advance(seconds: Double): Boolean {
     leftover += seconds.coerceIn(0.0, LONGEST_FRAME)
     var finished = false
@@ -160,7 +160,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
     }
     flatness.step(flatnessTarget, FLATTEN_STIFFNESS)
 
-    val sways = phase == MotionPhase.IDLE && !isDragging && !isHeld && !reduceMotion
+    val sways = mode == MotionMode.IDLE && !isDragging && !isHeld && !reduceMotion
     swayWeight += ((if (sways) 1.0 else 0.0) - swayWeight) * SWAY_RESPONSE * TIME_STEP
     if (sways) {
       swayTime += TIME_STEP
@@ -182,7 +182,7 @@ class MotionController(phase: MotionPhase = MotionPhase.IDLE) {
     }
     if (!pitchSettled || !flatnessSettled || !yawSettled) return false
 
-    if (phase == MotionPhase.FLAT) {
+    if (mode == MotionMode.FLAT) {
       if (swayWeight >= 0.001) return false
       yaw.value = restYaw
       yaw.velocity = 0.0

@@ -5,13 +5,13 @@ import UIKit
 final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   private let onLoad = EventDispatcher()
   private let onError = EventDispatcher()
-  private let onPhaseEnd = EventDispatcher()
+  private let onTransitionEnd = EventDispatcher()
 
   var modelUri: URL?
   var name = "" { didSet { nameIsStale = nameIsStale || name != oldValue } }
   var nameStyle = NameStyle() { didSet { nameIsStale = true } }
   var nameSurface = "" { didSet { nameIsStale = nameIsStale || nameSurface != oldValue } }
-  var phase = MotionPhase.idle
+  var mode = MotionMode.idle
   var spinSpeed = Double.pi / 2
   var fill = 0.8
   var gestureEnabled = true
@@ -85,7 +85,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     motion.staysPut = staysPut
     frameIsStale = true
     if model != nil {
-      motion.setPhase(phase)
+      motion.setMode(mode)
       drawNameIfNeeded()
     }
     if modelUri != loadedUri {
@@ -144,8 +144,8 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     pivot.addChildNode(node)
     model = node
 
-    // The first phase is where the model starts, not a transition.
-    motion = MotionController(phase: phase)
+    // The first mode is where the model starts, not a transition.
+    motion = MotionController(mode: mode)
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
     readReduceMotion()
@@ -220,7 +220,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     camera.fieldOfView = rig.verticalFieldOfViewDegrees
 
     if finished {
-      onPhaseEnd(["phase": motion.phase.rawValue])
+      onTransitionEnd(["mode": motion.mode.rawValue])
     }
   }
 
@@ -228,7 +228,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
 
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     guard recognizer === pan else { return super.gestureRecognizerShouldBegin(recognizer) }
-    guard model != nil, phase != .flat else { return false }
+    guard model != nil, mode != .flat else { return false }
     // Leave mostly vertical drags to a scroll view around this one.
     let velocity = pan.velocity(in: self)
     return abs(velocity.x) > abs(velocity.y) || !isInsideVerticalScroll

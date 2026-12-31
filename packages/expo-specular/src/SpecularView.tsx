@@ -3,18 +3,18 @@ import type { ComponentType } from 'react';
 import type { NativeSyntheticEvent } from 'react-native';
 import { Platform, processColor } from 'react-native';
 
-import type { PhaseEndEvent, SpecularErrorEvent, SpecularViewProps } from './Specular.types';
+import type { SpecularErrorEvent, SpecularViewProps, TransitionEndEvent } from './Specular.types';
 import { useModelUri } from './useModelUri';
 
 type NativeProps = Omit<
   SpecularViewProps,
-  'model' | 'nameStyle' | 'onLoad' | 'onError' | 'onPhaseEnd'
+  'model' | 'nameStyle' | 'onLoad' | 'onError' | 'onTransitionEnd'
 > & {
   modelUri?: string;
   nameStyle?: object;
   onLoad?: () => void;
   onError?: (event: NativeSyntheticEvent<SpecularErrorEvent>) => void;
-  onPhaseEnd?: (event: NativeSyntheticEvent<PhaseEndEvent>) => void;
+  onTransitionEnd?: (event: NativeSyntheticEvent<TransitionEndEvent>) => void;
 };
 
 const NativeView: ComponentType<NativeProps> = requireNativeView('Specular');
@@ -25,14 +25,14 @@ export function SpecularView({
   name,
   nameStyle,
   nameSurface = 'NameSurface',
-  phase = 'idle',
+  mode = 'idle',
   spinSpeed = 90,
   fill = 0.8,
   gestureEnabled = true,
   afterDrag = 'return',
   onLoad,
   onError,
-  onPhaseEnd,
+  onTransitionEnd,
   ...viewProps
 }: SpecularViewProps) {
   const modelUri = useModelUri(Platform.OS === 'ios' ? model.ios : model.android, (message) =>
@@ -48,14 +48,14 @@ export function SpecularView({
       name={name}
       nameStyle={nameStyle && { ...nameStyle, color: processColor(nameStyle.color) ?? undefined }}
       nameSurface={nameSurface}
-      phase={phase}
+      mode={mode}
       spinSpeed={spinSpeed}
       fill={fill}
       gestureEnabled={gestureEnabled}
       afterDrag={afterDrag}
       onLoad={() => onLoad?.()}
       onError={({ nativeEvent }) => onError?.({ message: nativeEvent.message })}
-      onPhaseEnd={({ nativeEvent }) => onPhaseEnd?.({ phase: nativeEvent.phase })}
+      onTransitionEnd={({ nativeEvent }) => onTransitionEnd?.({ mode: nativeEvent.mode })}
     />
   );
 }

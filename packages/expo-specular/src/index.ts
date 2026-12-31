@@ -1,9 +1,9 @@
 export type {
   ModelSource,
   NameStyle,
-  PhaseEndEvent,
   SpecularErrorEvent,
-  SpecularPhase,
+  SpecularMode,
   SpecularViewProps,
+  TransitionEndEvent,
 } from './Specular.types';
 export { SpecularView } from './SpecularView';

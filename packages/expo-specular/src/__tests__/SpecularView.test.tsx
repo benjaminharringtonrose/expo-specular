@@ -33,7 +33,7 @@ if (Platform.OS === 'web') {
       name: 'ADA LOVELACE',
       accessibilityLabel: 'ADA LOVELACE',
       nameSurface: 'NameSurface',
-      phase: 'idle',
+      mode: 'idle',
       spinSpeed: 90,
       fill: 0.8,
       gestureEnabled: true,
@@ -84,14 +84,19 @@ if (Platform.OS === 'web') {
   });
 
   it('unwraps native events', async () => {
-    const onPhaseEnd = jest.fn();
+    const onTransitionEnd = jest.fn();
     const onError = jest.fn();
     await render(
-      <SpecularView testID="card" model={local} onPhaseEnd={onPhaseEnd} onError={onError} />,
+      <SpecularView
+        testID="card"
+        model={local}
+        onTransitionEnd={onTransitionEnd}
+        onError={onError}
+      />,
     );
-    native().onPhaseEnd({ nativeEvent: { phase: 'flat', target: 3 } });
+    native().onTransitionEnd({ nativeEvent: { mode: 'flat', target: 3 } });
     native().onError({ nativeEvent: { message: 'broken', target: 3 } });
-    expect(onPhaseEnd).toHaveBeenCalledWith({ phase: 'flat' });
+    expect(onTransitionEnd).toHaveBeenCalledWith({ mode: 'flat' });
     expect(onError).toHaveBeenCalledWith({ message: 'broken' });
   });
 }

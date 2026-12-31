@@ -9,13 +9,13 @@ export function SpecularView({
   name,
   nameStyle: _nameStyle,
   nameSurface: _nameSurface,
-  phase: _phase,
+  mode: _mode,
   spinSpeed: _spinSpeed,
   fill: _fill,
   gestureEnabled: _gestureEnabled,
   onLoad: _onLoad,
   onError,
-  onPhaseEnd: _onPhaseEnd,
+  onTransitionEnd: _onTransitionEnd,
   ...viewProps
 }: SpecularViewProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reports once

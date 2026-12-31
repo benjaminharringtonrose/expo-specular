@@ -1,7 +1,7 @@
 # expo-specular
 
 Expo module with a native 3D view: SceneKit on iOS, Filament on Android. JavaScript sends the
-model, the name and the phase. Everything that moves runs natively.
+model, the name and the mode. Everything that moves runs natively.
 
 ## Layout
 
@@ -35,7 +35,7 @@ The example reads `build/`, so run `npm run build` after changing `src/`.
 - **`Core` never imports SceneKit, Filament, UIKit or Android.** Its tests run without a device.
 - **Filament stays at 1.75.1** until Expo's Kotlin compiler can read Kotlin 2.4 libraries.
 - **Filament objects are only used on the main thread**, and destroyed in `SpecularView.destroy()`.
-- **The first `phase` is a starting point, not a transition.** It must not call `onPhaseEnd`.
+- **The first `mode` is a starting point, not a transition.** It must not call `onTransitionEnd`.
 - **`flat` ends exactly at the front, without rounding errors**, because apps swap in a picture there.
 
 ## Style

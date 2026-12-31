@@ -32,7 +32,7 @@ import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import expo.modules.specular.core.CameraRig
 import expo.modules.specular.core.MotionController
-import expo.modules.specular.core.MotionPhase
+import expo.modules.specular.core.MotionMode
 import java.io.File
 import java.nio.ByteBuffer
 import kotlin.concurrent.thread
@@ -49,7 +49,7 @@ class SpecularView(context: Context, appContext: AppContext) :
   UiHelper.RendererCallback {
   private val onLoad by EventDispatcher()
   private val onError by EventDispatcher()
-  private val onPhaseEnd by EventDispatcher()
+  private val onTransitionEnd by EventDispatcher()
 
   var modelUri: String? = null
   var name = ""
@@ -67,7 +67,7 @@ class SpecularView(context: Context, appContext: AppContext) :
       nameIsStale = nameIsStale || field != value
       field = value
     }
-  var phase = MotionPhase.IDLE
+  var mode = MotionMode.IDLE
   var spinSpeed = PI / 2
   var fill = 0.8
   var gestureEnabled = true
@@ -119,7 +119,7 @@ class SpecularView(context: Context, appContext: AppContext) :
     motion.staysPut = staysPut
     frameIsStale = true
     if (isModelReady) {
-      motion.setPhase(phase)
+      motion.setMode(mode)
       drawNameIfNeeded()
     }
     if (modelUri != loadedUri) load()
@@ -165,8 +165,8 @@ class SpecularView(context: Context, appContext: AppContext) :
     scene.addEntities(asset.entities)
     isModelReady = true
 
-    // The first phase is where the model starts, not a transition.
-    motion = MotionController(phase)
+    // The first mode is where the model starts, not a transition.
+    motion = MotionController(mode)
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
     readReduceMotion()
@@ -257,7 +257,7 @@ class SpecularView(context: Context, appContext: AppContext) :
       renderer.endFrame()
       frameIsStale = false
     }
-    if (finished) onPhaseEnd(mapOf("phase" to motion.phase.name.lowercase()))
+    if (finished) onTransitionEnd(mapOf("mode" to motion.mode.name.lowercase()))
   }
 
   private fun place() {
@@ -408,7 +408,7 @@ class SpecularView(context: Context, appContext: AppContext) :
     val turn = PI / max(width, 1)
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        if (phase == MotionPhase.FLAT) return super.onTouchEvent(event)
+        if (mode == MotionMode.FLAT) return super.onTouchEvent(event)
         lastX = event.x
         lastY = event.y
         velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }

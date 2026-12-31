@@ -5,14 +5,14 @@ public final class SpecularModule: Module {
     Name("Specular")
 
     View(SpecularView.self) {
-      Events("onLoad", "onError", "onPhaseEnd")
+      Events("onLoad", "onError", "onTransitionEnd")
 
       Prop("modelUri") { (view, uri: URL?) in view.modelUri = uri }
       Prop("name") { (view, name: String?) in view.name = name ?? "" }
       Prop("nameStyle") { (view, style: NameStyle?) in view.nameStyle = style ?? NameStyle() }
       Prop("nameSurface") { (view, surface: String) in view.nameSurface = surface }
-      Prop("phase") { (view, phase: String) in
-        view.phase = MotionPhase(rawValue: phase) ?? .idle
+      Prop("mode") { (view, mode: String) in
+        view.mode = MotionMode(rawValue: mode) ?? .idle
       }
       Prop("spinSpeed") { (view, degrees: Double) in view.spinSpeed = degrees * .pi / 180 }
       Prop("fill") { (view, fill: Double) in view.fill = fill }

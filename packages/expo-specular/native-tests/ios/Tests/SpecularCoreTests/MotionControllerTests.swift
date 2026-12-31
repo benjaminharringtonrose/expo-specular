@@ -8,9 +8,9 @@ final class MotionControllerTests: XCTestCase {
   }
 
   func testFlatEndsExactlyFacingFront() {
-    let motion = MotionController(phase: .spinning)
+    let motion = MotionController(mode: .spinning)
     _ = run(motion, seconds: 1.3)
-    motion.setPhase(.flat)
+    motion.setMode(.flat)
     XCTAssertEqual(run(motion, seconds: 4), 1, "reports the end once")
     XCTAssertEqual(motion.pose.flatness, 1)
     XCTAssertEqual(motion.pose.pitch, 0)
@@ -19,7 +19,7 @@ final class MotionControllerTests: XCTestCase {
   }
 
   func testStartingFlatIsAlreadySettled() {
-    let motion = MotionController(phase: .flat)
+    let motion = MotionController(mode: .flat)
     XCTAssertTrue(motion.isResting)
     XCTAssertEqual(run(motion, seconds: 1), 0)
     XCTAssertEqual(motion.pose, Pose(yaw: 0, pitch: 0, flatness: 1))
@@ -28,7 +28,7 @@ final class MotionControllerTests: XCTestCase {
   func testSpinsAtTheRequestedSpeed() {
     let motion = MotionController()
     motion.spinSpeed = 3
-    motion.setPhase(.spinning)
+    motion.setMode(.spinning)
     XCTAssertEqual(run(motion, seconds: 5), 1)
     let before = motion.pose.yaw
     _ = run(motion, seconds: 1)
@@ -36,7 +36,7 @@ final class MotionControllerTests: XCTestCase {
   }
 
   func testAThrowKeepsSpinningTheSameWay() {
-    let motion = MotionController(phase: .spinning)
+    let motion = MotionController(mode: .spinning)
     XCTAssertTrue(motion.beginDrag())
     motion.endDrag(yawVelocity: -8, pitchVelocity: 0)
     _ = run(motion, seconds: 5)
@@ -57,7 +57,7 @@ final class MotionControllerTests: XCTestCase {
   }
 
   func testDraggingIsRefusedWhenFlat() {
-    let motion = MotionController(phase: .flat)
+    let motion = MotionController(mode: .flat)
     XCTAssertFalse(motion.beginDrag())
     motion.drag(yaw: 1, pitch: 1)
     XCTAssertEqual(motion.pose.yaw, 0)
@@ -99,15 +99,15 @@ final class MotionControllerTests: XCTestCase {
   }
 
   func testGrabbingDuringATransitionStillReportsItsEnd() {
-    let motion = MotionController(phase: .flat)
+    let motion = MotionController(mode: .flat)
     motion.staysPut = true
-    motion.setPhase(.idle)
+    motion.setMode(.idle)
     motion.beginDrag()
     motion.drag(yaw: 1, pitch: 0)
     motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
     XCTAssertEqual(run(motion, seconds: 3), 1)
     XCTAssertEqual(motion.pose.yaw, 1)
-    motion.setPhase(.flat)
+    motion.setMode(.flat)
     XCTAssertEqual(run(motion, seconds: 4), 1)
     XCTAssertEqual(cos(motion.pose.yaw), 1, accuracy: 1e-12)
   }
@@ -117,7 +117,7 @@ final class MotionControllerTests: XCTestCase {
     motion.reduceMotion = true
     _ = run(motion, seconds: 2)
     XCTAssertEqual(motion.pose.yaw, 0)
-    motion.setPhase(.spinning)
+    motion.setMode(.spinning)
     XCTAssertEqual(run(motion, seconds: 2), 1)
     XCTAssertEqual(motion.pose.yaw, 0)
   }
@@ -125,7 +125,7 @@ final class MotionControllerTests: XCTestCase {
   func testFrameRateDoesNotChangeTheMotion() {
     func finalYaw(fps: Double) -> Double {
       let motion = MotionController()
-      motion.setPhase(.spinning)
+      motion.setMode(.spinning)
       _ = run(motion, seconds: 2, fps: fps)
       return motion.pose.yaw
     }
@@ -145,7 +145,7 @@ final class MotionControllerTests: XCTestCase {
   private struct Fixture: Codable {
     struct Event: Codable {
       var frame: Int
-      var phase: String?
+      var mode: String?
       var stay: Bool?
       var begin: Bool?
       var drag: [Double]?
@@ -177,7 +177,7 @@ final class MotionControllerTests: XCTestCase {
       var samples = [Fixture.Sample]()
       for frame in 0..<fixture.frames {
         for event in fixture.events where event.frame == frame {
-          if let phase = event.phase { motion.setPhase(MotionPhase(rawValue: phase)!) }
+          if let mode = event.mode { motion.setMode(MotionMode(rawValue: mode)!) }
           if let stay = event.stay { motion.staysPut = stay }
           if event.begin == true { motion.beginDrag() }
           if let drag = event.drag { motion.drag(yaw: drag[0], pitch: drag[1]) }

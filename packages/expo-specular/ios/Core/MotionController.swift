@@ -1,6 +1,6 @@
 import Foundation
 
-public enum MotionPhase: String, CaseIterable, Sendable {
+public enum MotionMode: String, CaseIterable, Sendable {
   case idle
   case spinning
   case flat
@@ -30,7 +30,7 @@ public final class MotionController {
   static let swayResponse = 4.0
   static let momentum = 0.2
 
-  public private(set) var phase: MotionPhase
+  public private(set) var mode: MotionMode
   /// Radians per second.
   public var spinSpeed = Double.pi / 2
   /// Turns off the sway and the endless spin. Transitions the app asks for still run.
@@ -57,10 +57,10 @@ public final class MotionController {
   private var isTransitioning = false
   private var isHeld = false
 
-  /// Starts already settled in `phase`.
-  public init(phase: MotionPhase = .idle) {
-    self.phase = phase
-    flatness = phase == .flat ? 1 : 0
+  /// Starts already settled in `mode`.
+  public init(mode: MotionMode = .idle) {
+    self.mode = mode
+    flatness = mode == .flat ? 1 : 0
   }
 
   public var pose: Pose {
@@ -72,11 +72,11 @@ public final class MotionController {
   }
 
   /// True when nothing will move until the next call, so drawing can stop.
-  public var isResting: Bool { (phase == .flat || isHeld) && !isTransitioning }
+  public var isResting: Bool { (mode == .flat || isHeld) && !isTransitioning }
 
-  public func setPhase(_ next: MotionPhase) {
-    guard next != phase else { return }
-    phase = next
+  public func setMode(_ next: MotionMode) {
+    guard next != mode else { return }
+    mode = next
     isTransitioning = true
     isHeld = false
     restYaw = nearest(multipleOf: 2 * .pi)
@@ -88,10 +88,10 @@ public final class MotionController {
     }
   }
 
-  /// Returns false when the current phase doesn't allow dragging.
+  /// Returns false when the current mode doesn't allow dragging.
   @discardableResult
   public func beginDrag() -> Bool {
-    guard phase != .flat else { return false }
+    guard mode != .flat else { return false }
     // Keep the sway where it is now, so the model doesn't jump under the finger.
     let current = pose
     yaw = current.yaw
@@ -115,7 +115,7 @@ public final class MotionController {
   public func endDrag(yawVelocity: Double, pitchVelocity: Double) {
     guard isDragging else { return }
     isDragging = false
-    if staysPut && phase == .idle {
+    if staysPut && mode == .idle {
       isHeld = true
       return
     }
@@ -128,7 +128,7 @@ public final class MotionController {
     }
   }
 
-  /// Moves time forward. Returns true once, when the change to the current phase has finished.
+  /// Moves time forward. Returns true once, when the change to the current mode has finished.
   public func advance(by seconds: Double) -> Bool {
     leftover += min(max(seconds, 0), Self.longestFrame)
     var finished = false
@@ -144,7 +144,7 @@ public final class MotionController {
   private func step() {
     let dt = Self.timeStep
     if !isDragging && !isHeld {
-      if phase == .spinning && !reduceMotion {
+      if mode == .spinning && !reduceMotion {
         yawVelocity += (spinDirection * spinSpeed - yawVelocity) * Self.spinResponse * dt
         yaw += yawVelocity * dt
       } else {
@@ -155,9 +155,9 @@ public final class MotionController {
       pitch = limited(pitch, from: before)
     }
     spring(
-      &flatness, &flatnessVelocity, to: phase == .flat ? 1 : 0, stiffness: Self.flattenStiffness)
+      &flatness, &flatnessVelocity, to: mode == .flat ? 1 : 0, stiffness: Self.flattenStiffness)
 
-    let sways = phase == .idle && !isDragging && !isHeld && !reduceMotion
+    let sways = mode == .idle && !isDragging && !isHeld && !reduceMotion
     swayWeight += ((sways ? 1 : 0) - swayWeight) * Self.swayResponse * dt
     if sways {
       swayTime += dt
@@ -171,16 +171,16 @@ public final class MotionController {
     guard isTransitioning, !isDragging else { return false }
     let pitchSettled = isHeld || (abs(pitch) < 0.002 && abs(pitchVelocity) < 0.01)
     let flatnessSettled =
-      abs(flatness - (phase == .flat ? 1 : 0)) < 0.001 && abs(flatnessVelocity) < 0.01
+      abs(flatness - (mode == .flat ? 1 : 0)) < 0.001 && abs(flatnessVelocity) < 0.01
     let yawSettled: Bool
-    if phase == .spinning && !reduceMotion {
+    if mode == .spinning && !reduceMotion {
       yawSettled = abs(yawVelocity - spinDirection * spinSpeed) <= 0.02 * abs(spinSpeed)
     } else {
       yawSettled = isHeld || (abs(yaw - restYaw) < 0.002 && abs(yawVelocity) < 0.01)
     }
     guard pitchSettled, flatnessSettled, yawSettled else { return false }
 
-    if phase == .flat {
+    if mode == .flat {
       guard swayWeight < 0.001 else { return false }
       yaw = restYaw
       yawVelocity = 0
