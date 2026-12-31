@@ -2,11 +2,12 @@ package expo.modules.specular.core
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 
-enum class MotionMode { IDLE, SPINNING, FLAT }
+enum class MotionMode { IDLE, SPINNING, FLAT, MANUAL }
 
 /**
  * @property yaw Rotation around the vertical axis, in radians. Zero faces the camera.
@@ -55,11 +56,13 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
   private val pitch = Spring(0.0)
   private val flatness = Spring(if (mode == MotionMode.FLAT) 1.0 else 0.0)
   private var restYaw = 0.0
+  private var restPitch = 0.0
   private var spinDirection = 1.0
   private var swayWeight = 0.0
   private var swayTime = 0.0
   private var leftover = 0.0
   private var isDragging = false
+  private var isUpsideDown = false
   private var isTransitioning = false
   private var isHeld = false
 
@@ -72,7 +75,11 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
 
   /** True when nothing will move until the next call, so drawing can stop. */
   val isResting: Boolean
-    get() = (mode == MotionMode.FLAT || isHeld) && !isTransitioning
+    get() = (!canDrag || isHeld) && !isTransitioning
+
+  /** The other modes hold the model still at the front. */
+  val canDrag: Boolean
+    get() = mode == MotionMode.IDLE || mode == MotionMode.SPINNING
 
   private val isSpinning: Boolean
     get() = mode == MotionMode.SPINNING && !reduceMotion
@@ -85,8 +92,9 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
     mode = next
     isTransitioning = true
     isHeld = false
-    restYaw = nearestMultipleOf(2 * PI)
-    if (next == MotionMode.FLAT) {
+    restYaw = nearestYaw(2 * PI)
+    restPitch = nearest(pitch.value, 2 * PI)
+    if (!canDrag) {
       isDragging = false
     }
     if (next == MotionMode.SPINNING) {
@@ -96,7 +104,7 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
 
   /** Returns false when the current mode doesn't allow dragging. */
   fun beginDrag(): Boolean {
-    if (mode == MotionMode.FLAT) return false
+    if (!canDrag) return false
     // Keep the sway where it is now, so the model doesn't jump under the finger.
     val current = pose
     yaw.value = current.yaw
@@ -106,13 +114,15 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
     yaw.velocity = 0.0
     pitch.velocity = 0.0
     isDragging = true
+    isUpsideDown = cos(pitch.value) < 0
     isHeld = false
     return true
   }
 
   fun drag(deltaYaw: Double, deltaPitch: Double) {
     if (!isDragging) return
-    yaw.value += deltaYaw
+    // Turning an upside down model the usual way would move it against the finger.
+    yaw.value += if (isUpsideDown) -deltaYaw else deltaYaw
     pitch.value = limited(pitch.value + deltaPitch, pitch.value)
   }
 
@@ -124,12 +134,13 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
       isHeld = true
       return
     }
-    yaw.velocity = yawVelocity
+    yaw.velocity = if (isUpsideDown) -yawVelocity else yawVelocity
     pitch.velocity = pitchVelocity
     // Rest on the front or the back, whichever the throw was heading for.
-    restYaw = nearestMultipleOf(PI)
-    if (abs(yawVelocity) > 0.5) {
-      spinDirection = if (yawVelocity < 0) -1.0 else 1.0
+    restYaw = nearestYaw(PI)
+    restPitch = nearest(pitch.value, 2 * PI)
+    if (abs(yaw.velocity) > 0.5) {
+      spinDirection = if (yaw.velocity < 0) -1.0 else 1.0
     }
   }
 
@@ -155,7 +166,7 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
         yaw.step(restYaw, TURN_STIFFNESS)
       }
       val before = pitch.value
-      pitch.step(0.0, TURN_STIFFNESS)
+      pitch.step(restPitch, TURN_STIFFNESS)
       pitch.value = limited(pitch.value, before)
     }
     flatness.step(flatnessTarget, FLATTEN_STIFFNESS)
@@ -172,7 +183,7 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
 
   private fun finishIfSettled(): Boolean {
     if (!isTransitioning || isDragging) return false
-    val pitchSettled = isHeld || (abs(pitch.value) < 0.002 && abs(pitch.velocity) < 0.01)
+    val pitchSettled = isHeld || (abs(pitch.value - restPitch) < 0.002 && abs(pitch.velocity) < 0.01)
     val flatnessSettled =
       abs(flatness.value - flatnessTarget) < 0.001 && abs(flatness.velocity) < 0.01
     val yawSettled = if (isSpinning) {
@@ -182,13 +193,14 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
     }
     if (!pitchSettled || !flatnessSettled || !yawSettled) return false
 
-    if (mode == MotionMode.FLAT) {
+    if (!canDrag) {
       if (swayWeight >= 0.001) return false
       yaw.value = restYaw
       yaw.velocity = 0.0
       pitch.value = 0.0
       pitch.velocity = 0.0
-      flatness.value = 1.0
+      restPitch = 0.0
+      flatness.value = flatnessTarget
       flatness.velocity = 0.0
       swayWeight = 0.0
       swayTime = 0.0
@@ -199,27 +211,29 @@ class MotionController(mode: MotionMode = MotionMode.IDLE) {
 
   private fun letGo() {
     isHeld = false
-    restYaw = nearestMultipleOf(PI)
+    restYaw = nearestYaw(PI)
+    restPitch = nearest(pitch.value, 2 * PI)
   }
 
   /**
-   * Never pulls the model back at once when it is already tilted further than the limit, which
-   * happens when [staysPut] is turned off.
+   * A model that stays put can go all the way around. Turning [staysPut] off can leave it tilted
+   * further than the limit, and then it isn't pulled back at once.
    */
   private fun limited(next: Double, current: Double): Double {
-    val limit = max(if (staysPut) FREE_PITCH_LIMIT else PITCH_LIMIT, abs(current))
-    return next.coerceIn(-limit, limit)
+    if (staysPut && mode == MotionMode.IDLE) return next
+    val limit = max(PITCH_LIMIT, abs(current - restPitch))
+    return next.coerceIn(restPitch - limit, restPitch + limit)
   }
 
   // floor(x + 0.5) because Swift and Kotlin round halves differently.
-  private fun nearestMultipleOf(turn: Double) =
-    floor((yaw.value + yaw.velocity * MOMENTUM) / turn + 0.5) * turn
+  private fun nearest(angle: Double, turn: Double) = floor(angle / turn + 0.5) * turn
+
+  private fun nearestYaw(turn: Double) = nearest(yaw.value + yaw.velocity * MOMENTUM, turn)
 
   private companion object {
     const val TIME_STEP = 1.0 / 240
     const val LONGEST_FRAME = 0.1
     const val PITCH_LIMIT = PI / 4
-    const val FREE_PITCH_LIMIT = PI / 2
     const val TURN_STIFFNESS = 9.0
     const val FLATTEN_STIFFNESS = 10.0
     const val SPIN_RESPONSE = 3.0

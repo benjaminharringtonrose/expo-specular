@@ -12,13 +12,14 @@ class SpecularModule : Module() {
       Events("onLoad", "onError", "onTransitionEnd")
 
       Prop("modelUri") { view: SpecularView, uri: String? -> view.modelUri = uri }
-      Prop("name") { view: SpecularView, name: String? -> view.name = name.orEmpty() }
-      Prop("nameStyle") { view: SpecularView, style: NameStyle? ->
-        view.nameStyle = style ?: NameStyle()
+      Prop("labels") { view: SpecularView, labels: Map<String, Label>? ->
+        view.labels = labels.orEmpty()
       }
-      Prop("nameSurface") { view: SpecularView, surface: String -> view.nameSurface = surface }
       Prop("mode") { view: SpecularView, mode: String ->
         view.mode = MotionMode.entries.find { it.name.lowercase() == mode } ?: MotionMode.IDLE
+      }
+      Prop("modelTransform") { view: SpecularView, steps: List<Map<String, Any?>>? ->
+        view.modelTransform = steps.orEmpty()
       }
       Prop("spinSpeed") { view: SpecularView, degrees: Double ->
         view.spinSpeed = Math.toRadians(degrees)

@@ -41,6 +41,14 @@ final class CameraRigTests: XCTestCase {
     }
   }
 
+  func testMakesRoomForABiggerOrMovedModel() {
+    let far = CameraRig(
+      width: 1, height: 1, depth: 1, aspect: 1, fill: 0.8, flatness: 0, scale: 3, shift: 0.5)
+    XCTAssertEqual(far.viewHeight, 1.25, accuracy: 1e-9)
+    XCTAssertGreaterThan(far.far, far.distance + 3 * 0.86 + 0.5 * 1.25)
+    XCTAssertGreaterThan(far.near, 0)
+  }
+
   func testSurvivesAnEmptyModelAndView() {
     let rig = CameraRig(width: 0, height: 0, depth: 0, aspect: 0, fill: 0, flatness: 0)
     XCTAssertTrue(rig.distance.isFinite && rig.distance > 0)

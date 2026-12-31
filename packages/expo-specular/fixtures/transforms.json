@@ -1,0 +1,119 @@
+[
+  {
+    "columns": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    "name": "nothing",
+    "steps": []
+  },
+  {
+    "columns": [
+      -0.59818126494823265, -0.12638938079187764, 0.79133109296171233, 0, -0.25290698239632842,
+      0.96679186658699112, -0.036763364324078673, 0, -0.76040596560003104, -0.2221243145724652,
+      -0.61028153859968348, 0, 0, 0, 0, 1
+    ],
+    "name": "turn, tilt and roll",
+    "steps": [
+      {
+        "rotateX": "20deg"
+      },
+      {
+        "rotateY": "-130.5deg"
+      },
+      {
+        "rotateZ": "0.4rad"
+      }
+    ]
+  },
+  {
+    "columns": [
+      9.1848509936051484e-17, -1.5, 0, 0, 1.5, 9.1848509936051484e-17, 0, 0, 0, 0, 1.5, 0, 65.5,
+      1.5614246689128753e-15, 0, 1
+    ],
+    "name": "order matters",
+    "steps": [
+      {
+        "translateX": 40
+      },
+      {
+        "rotate": "90deg"
+      },
+      {
+        "translateY": -25.5
+      },
+      {
+        "scale": 1.5
+      }
+    ]
+  },
+  {
+    "columns": [
+      2, 0, 0, 0, 0, 0.49240387650610401, 0.52094453300079102, 0, 0, 0.086824088833465166,
+      -2.9544232590366239, 0, 0, 0, -36, 1
+    ],
+    "name": "every direction",
+    "steps": [
+      {
+        "scaleX": 2
+      },
+      {
+        "scaleY": 0.5
+      },
+      {
+        "scaleZ": -3
+      },
+      {
+        "translateZ": 12
+      },
+      {
+        "rotateX": "1e1deg"
+      }
+    ]
+  },
+  {
+    "columns": [0, -2, 0, 0, 2, 0, 0, 0, 0, 0, 2, 0, 5, -6, 7, 1],
+    "name": "matrix",
+    "steps": [
+      {
+        "matrix": [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1]
+      },
+      {
+        "scale": 2
+      }
+    ]
+  },
+  {
+    "error": "modelTransform doesn't support \"skewX\".",
+    "name": "unknown step",
+    "steps": [
+      {
+        "skewX": "10deg"
+      }
+    ]
+  },
+  {
+    "error": "\"rotateX\" in modelTransform needs an angle such as \"45deg\" or \"1.5rad\".",
+    "name": "angle without a unit",
+    "steps": [
+      {
+        "rotateX": 45
+      }
+    ]
+  },
+  {
+    "error": "\"scale\" in modelTransform needs a number.",
+    "name": "text instead of a number",
+    "steps": [
+      {
+        "scale": "big"
+      }
+    ]
+  },
+  {
+    "error": "\"matrix\" in modelTransform needs 16 numbers without perspective.",
+    "name": "short matrix",
+    "steps": [
+      {
+        "matrix": [1, 0, 0]
+      }
+    ]
+  }
+]

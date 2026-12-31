@@ -16,35 +16,28 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class NameStyle : Record {
-  @Field
-  val color: Int? = null
+data class Label(
+  @Field val text: String = "",
+  @Field val color: Int? = null,
+  @Field val fontFamily: String? = null,
+  @Field val letterSpacing: Double = 0.08,
+  @Field val textAlign: String = "left"
+) : Record
 
-  @Field
-  val fontFamily: String? = null
-
-  @Field
-  val letterSpacing: Double = 0.08
-
-  @Field
-  val textAlign: String = "left"
-}
-
-/** Draws the name in white on nothing. The material gives it its color. */
-internal object NameTexture {
+/** Draws a label in white on nothing. The material gives it its color. */
+internal object LabelTexture {
   private const val LONGEST_SIDE = 1024
 
   fun create(
     engine: Engine,
     assets: AssetManager,
-    name: String,
-    style: NameStyle,
+    label: Label,
     aspect: Double
   ): Texture {
     val width = LONGEST_SIDE
     val height = max((LONGEST_SIDE / max(aspect, 1.0)).roundToInt(), 8)
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    draw(Canvas(bitmap), assets, name, style)
+    draw(Canvas(bitmap), assets, label)
 
     // Bitmaps multiply color by alpha, and the material expects them apart. The letters are all
     // white, so only alpha has to be read.
@@ -74,26 +67,26 @@ internal object NameTexture {
     return texture
   }
 
-  private fun draw(canvas: Canvas, assets: AssetManager, name: String, style: NameStyle) {
+  private fun draw(canvas: Canvas, assets: AssetManager, label: Label) {
     val width = canvas.width.toFloat()
     val height = canvas.height.toFloat()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = Color.WHITE
-      typeface = typeface(style.fontFamily, assets)
-      letterSpacing = style.letterSpacing.toFloat()
+      typeface = typeface(label.fontFamily, assets)
+      letterSpacing = label.letterSpacing.toFloat()
       textSize = height * 0.72f
     }
-    // Fill the height, then shrink long names until they fit the width.
+    // Fill the height, then shrink long texts until they fit the width.
     val available = width * 0.98f
-    val natural = paint.measureText(name)
+    val natural = paint.measureText(label.text)
     if (natural > available) paint.textSize *= available / natural
     val used = min(natural, available)
-    val left = when (style.textAlign) {
+    val left = when (label.textAlign) {
       "center" -> (width - used) / 2
       "right" -> width - used - width * 0.01f
       else -> width * 0.01f
     }
-    canvas.drawText(name, left, (height - paint.ascent() - paint.descent()) / 2, paint)
+    canvas.drawText(label.text, left, (height - paint.ascent() - paint.descent()) / 2, paint)
   }
 
   private fun typeface(family: String?, assets: AssetManager): Typeface = if (family == null) {

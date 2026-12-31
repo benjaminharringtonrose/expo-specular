@@ -4,6 +4,7 @@ public enum MotionMode: String, CaseIterable, Sendable {
   case idle
   case spinning
   case flat
+  case manual
 }
 
 public struct Pose: Equatable, Sendable {
@@ -23,7 +24,6 @@ public final class MotionController {
   static let timeStep = 1.0 / 240
   static let longestFrame = 0.1
   static let pitchLimit = Double.pi / 4
-  static let freePitchLimit = Double.pi / 2
   static let turnStiffness = 9.0
   static let flattenStiffness = 10.0
   static let spinResponse = 3.0
@@ -49,11 +49,13 @@ public final class MotionController {
   private var flatness: Double
   private var flatnessVelocity = 0.0
   private var restYaw = 0.0
+  private var restPitch = 0.0
   private var spinDirection = 1.0
   private var swayWeight = 0.0
   private var swayTime = 0.0
   private var leftover = 0.0
   private var isDragging = false
+  private var isUpsideDown = false
   private var isTransitioning = false
   private var isHeld = false
 
@@ -72,15 +74,19 @@ public final class MotionController {
   }
 
   /// True when nothing will move until the next call, so drawing can stop.
-  public var isResting: Bool { (mode == .flat || isHeld) && !isTransitioning }
+  public var isResting: Bool { (!canDrag || isHeld) && !isTransitioning }
+
+  /// The other modes hold the model still at the front.
+  public var canDrag: Bool { mode == .idle || mode == .spinning }
 
   public func setMode(_ next: MotionMode) {
     guard next != mode else { return }
     mode = next
     isTransitioning = true
     isHeld = false
-    restYaw = nearest(multipleOf: 2 * .pi)
-    if next == .flat {
+    restYaw = nearestYaw(multipleOf: 2 * .pi)
+    restPitch = nearest(pitch, multipleOf: 2 * .pi)
+    if !canDrag {
       isDragging = false
     }
     if next == .spinning {
@@ -91,7 +97,7 @@ public final class MotionController {
   /// Returns false when the current mode doesn't allow dragging.
   @discardableResult
   public func beginDrag() -> Bool {
-    guard mode != .flat else { return false }
+    guard canDrag else { return false }
     // Keep the sway where it is now, so the model doesn't jump under the finger.
     let current = pose
     yaw = current.yaw
@@ -101,13 +107,15 @@ public final class MotionController {
     yawVelocity = 0
     pitchVelocity = 0
     isDragging = true
+    isUpsideDown = cos(pitch) < 0
     isHeld = false
     return true
   }
 
   public func drag(yaw deltaYaw: Double, pitch deltaPitch: Double) {
     guard isDragging else { return }
-    yaw += deltaYaw
+    // Turning an upside down model the usual way would move it against the finger.
+    yaw += isUpsideDown ? -deltaYaw : deltaYaw
     pitch = limited(pitch + deltaPitch, from: pitch)
   }
 
@@ -119,12 +127,13 @@ public final class MotionController {
       isHeld = true
       return
     }
-    self.yawVelocity = yawVelocity
+    self.yawVelocity = isUpsideDown ? -yawVelocity : yawVelocity
     self.pitchVelocity = pitchVelocity
     // Rest on the front or the back, whichever the throw was heading for.
-    restYaw = nearest(multipleOf: .pi)
-    if abs(yawVelocity) > 0.5 {
-      spinDirection = yawVelocity < 0 ? -1 : 1
+    restYaw = nearestYaw(multipleOf: .pi)
+    restPitch = nearest(pitch, multipleOf: 2 * .pi)
+    if abs(self.yawVelocity) > 0.5 {
+      spinDirection = self.yawVelocity < 0 ? -1 : 1
     }
   }
 
@@ -151,7 +160,7 @@ public final class MotionController {
         spring(&yaw, &yawVelocity, to: restYaw, stiffness: Self.turnStiffness)
       }
       let before = pitch
-      spring(&pitch, &pitchVelocity, to: 0, stiffness: Self.turnStiffness)
+      spring(&pitch, &pitchVelocity, to: restPitch, stiffness: Self.turnStiffness)
       pitch = limited(pitch, from: before)
     }
     spring(
@@ -169,7 +178,7 @@ public final class MotionController {
 
   private func finishIfSettled() -> Bool {
     guard isTransitioning, !isDragging else { return false }
-    let pitchSettled = isHeld || (abs(pitch) < 0.002 && abs(pitchVelocity) < 0.01)
+    let pitchSettled = isHeld || (abs(pitch - restPitch) < 0.002 && abs(pitchVelocity) < 0.01)
     let flatnessSettled =
       abs(flatness - (mode == .flat ? 1 : 0)) < 0.001 && abs(flatnessVelocity) < 0.01
     let yawSettled: Bool
@@ -180,13 +189,14 @@ public final class MotionController {
     }
     guard pitchSettled, flatnessSettled, yawSettled else { return false }
 
-    if mode == .flat {
+    if !canDrag {
       guard swayWeight < 0.001 else { return false }
       yaw = restYaw
       yawVelocity = 0
       pitch = 0
       pitchVelocity = 0
-      flatness = 1
+      restPitch = 0
+      flatness = mode == .flat ? 1 : 0
       flatnessVelocity = 0
       swayWeight = 0
       swayTime = 0
@@ -197,19 +207,25 @@ public final class MotionController {
 
   private func letGo() {
     isHeld = false
-    restYaw = nearest(multipleOf: .pi)
+    restYaw = nearestYaw(multipleOf: .pi)
+    restPitch = nearest(pitch, multipleOf: 2 * .pi)
   }
 
-  /// Never pulls the model back at once when it is already tilted further than the limit, which
-  /// happens when `staysPut` is turned off.
+  /// A model that stays put can go all the way around. Turning `staysPut` off can leave it tilted
+  /// further than the limit, and then it isn't pulled back at once.
   private func limited(_ next: Double, from current: Double) -> Double {
-    let limit = max(staysPut ? Self.freePitchLimit : Self.pitchLimit, abs(current))
-    return min(max(next, -limit), limit)
+    if staysPut && mode == .idle { return next }
+    let limit = max(Self.pitchLimit, abs(current - restPitch))
+    return min(max(next, restPitch - limit), restPitch + limit)
   }
 
-  private func nearest(multipleOf turn: Double) -> Double {
+  private func nearestYaw(multipleOf turn: Double) -> Double {
+    nearest(yaw + yawVelocity * Self.momentum, multipleOf: turn)
+  }
+
+  private func nearest(_ angle: Double, multipleOf turn: Double) -> Double {
     // floor(x + 0.5) because Swift and Kotlin round halves differently.
-    floor((yaw + yawVelocity * Self.momentum) / turn + 0.5) * turn
+    floor(angle / turn + 0.5) * turn
   }
 
   /// A critically damped spring: as fast as possible without overshooting.

@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { Asset } from 'expo-asset';
-import { Platform } from 'react-native';
+import { Platform, processColor } from 'react-native';
 
 import { SpecularView } from '../index';
 
@@ -27,18 +27,44 @@ if (Platform.OS === 'web') {
   const platform = Platform.OS as 'ios' | 'android';
 
   it('sends this platform its own file, and the defaults', async () => {
-    await render(<SpecularView testID="card" model={local} name="ADA LOVELACE" />);
+    await render(<SpecularView testID="card" model={local} />);
     expect(native()).toMatchObject({
       modelUri: local[platform],
-      name: 'ADA LOVELACE',
-      accessibilityLabel: 'ADA LOVELACE',
-      nameSurface: 'NameSurface',
+      labels: {},
       mode: 'idle',
       spinSpeed: 90,
       fill: 0.8,
       gestureEnabled: true,
       afterDrag: 'return',
     });
+  });
+
+  it('sends the transform as it is, so animations can also set it natively', async () => {
+    const modelTransform = [{ rotateY: '45deg' }, { scale: 2 }];
+    await render(
+      <SpecularView testID="card" model={local} mode="manual" modelTransform={modelTransform} />,
+    );
+    expect(native()).toMatchObject({ mode: 'manual', modelTransform });
+  });
+
+  it('sends labels with native colors and reads them out', async () => {
+    const labels = {
+      Name: { text: 'ADA LOVELACE', color: '#ff0000' },
+      Hidden: { text: '' },
+      Expiry: { text: '12/29', textAlign: 'right' as const },
+    };
+    const view = await render(<SpecularView testID="card" model={local} labels={labels} />);
+    expect(native().labels).toEqual({
+      Name: { text: 'ADA LOVELACE', color: processColor('#ff0000') },
+      Hidden: { text: '' },
+      Expiry: { text: '12/29', textAlign: 'right' },
+    });
+    expect(native().accessibilityLabel).toBe('ADA LOVELACE, 12/29');
+
+    await view.rerender(
+      <SpecularView testID="card" model={local} labels={labels} accessibilityLabel="Your card" />,
+    );
+    expect(native().accessibilityLabel).toBe('Your card');
   });
 
   it('resolves bundled and remote models to files', async () => {

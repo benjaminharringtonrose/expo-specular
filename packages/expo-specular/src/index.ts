@@ -1,7 +1,9 @@
 export type {
   ModelSource,
-  NameStyle,
+  ModelTransform,
+  ModelTransformStep,
   SpecularErrorEvent,
+  SpecularLabel,
   SpecularMode,
   SpecularViewProps,
   TransitionEndEvent,

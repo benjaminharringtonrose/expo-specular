@@ -8,11 +8,12 @@ public final class SpecularModule: Module {
       Events("onLoad", "onError", "onTransitionEnd")
 
       Prop("modelUri") { (view, uri: URL?) in view.modelUri = uri }
-      Prop("name") { (view, name: String?) in view.name = name ?? "" }
-      Prop("nameStyle") { (view, style: NameStyle?) in view.nameStyle = style ?? NameStyle() }
-      Prop("nameSurface") { (view, surface: String) in view.nameSurface = surface }
+      Prop("labels") { (view, labels: [String: Label]?) in view.labels = labels ?? [:] }
       Prop("mode") { (view, mode: String) in
         view.mode = MotionMode(rawValue: mode) ?? .idle
+      }
+      Prop("modelTransform") { (view, steps: [[String: Any]]?) in
+        view.modelTransform = steps ?? []
       }
       Prop("spinSpeed") { (view, degrees: Double) in view.spinSpeed = degrees * .pi / 180 }
       Prop("fill") { (view, fill: Double) in view.fill = fill }

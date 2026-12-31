@@ -3,19 +3,27 @@ import SceneKit
 import UIKit
 
 final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
+  /// A label that is on the model, and what that part looked like before.
+  private struct DrawnLabel {
+    let label: Label
+    let surface: SCNNode?
+    let original: SCNGeometry?
+  }
+
   private let onLoad = EventDispatcher()
   private let onError = EventDispatcher()
   private let onTransitionEnd = EventDispatcher()
 
   var modelUri: URL?
-  var name = "" { didSet { nameIsStale = nameIsStale || name != oldValue } }
-  var nameStyle = NameStyle() { didSet { nameIsStale = true } }
-  var nameSurface = "" { didSet { nameIsStale = nameIsStale || nameSurface != oldValue } }
+  /// By the name of the part of the model they go on.
+  var labels = [String: Label]()
   var mode = MotionMode.idle
   var spinSpeed = Double.pi / 2
   var fill = 0.8
   var gestureEnabled = true
   var staysPut = false
+  /// Applied on top of what the mode does.
+  var modelTransform = [[String: Any]]() { didSet { readTransform() } }
 
   private let sceneView = SCNView(frame: .zero)
   private let pivot = SCNNode()
@@ -24,10 +32,12 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
   private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(didPan))
 
   private var motion = MotionController()
+  private var ownTransform = ModelTransform.identity
+  private var transformProblem: String?
   private var loadedUri: URL?
   private var model: SCNNode?
   private var modelSize = SIMD3<Float>.zero
-  private var nameIsStale = true
+  private var drawnLabels = [String: DrawnLabel]()
   private var frameIsStale = true
   private var displayLink: CADisplayLink?
   private var lastFrame: CFTimeInterval?
@@ -84,12 +94,24 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
     frameIsStale = true
-    if model != nil {
-      motion.setMode(mode)
-      drawNameIfNeeded()
-    }
     if modelUri != loadedUri {
+      // The new labels are for the new model, not for the one that is leaving.
       load()
+    } else if model != nil {
+      motion.setMode(mode)
+      drawLabels()
+    }
+  }
+
+  private func readTransform() {
+    do {
+      ownTransform = try ModelTransform(modelTransform)
+      transformProblem = nil
+    } catch {
+      // Keeps the last good one. This can happen every frame, so it's only reported once.
+      let message = (error as? ModelTransform.Unreadable)?.message ?? error.localizedDescription
+      if message != transformProblem { onError(["message": message]) }
+      transformProblem = message
     }
   }
 
@@ -149,46 +171,58 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     motion.spinSpeed = spinSpeed
     motion.staysPut = staysPut
     readReduceMotion()
-    nameIsStale = true
+    drawnLabels = [:]
     frameIsStale = true
-    drawNameIfNeeded()
+    drawLabels()
     update(after: 0)
     onLoad()
   }
 
-  private func drawNameIfNeeded() {
-    guard nameIsStale, let model else { return }
-    nameIsStale = false
-    guard let part = model.childNode(withName: nameSurface, recursively: true),
-      let surface = part.firstWithGeometry(), let geometry = surface.geometry
-    else {
-      if !name.isEmpty {
-        onError(["message": "The model has no part called \"\(nameSurface)\" to put the name on."])
+  /// Only touches the labels that changed.
+  private func drawLabels() {
+    guard let model else { return }
+    for (part, drawn) in drawnLabels where labels[part] != drawn.label {
+      drawn.surface?.geometry = drawn.original
+      drawn.surface?.isHidden = false
+      drawnLabels[part] = nil
+    }
+    for (part, label) in labels where drawnLabels[part] == nil {
+      let surface = model.childNode(withName: part, recursively: true)?.firstWithGeometry()
+      drawnLabels[part] = DrawnLabel(label: label, surface: surface, original: surface?.geometry)
+      if let surface {
+        draw(label, on: surface, called: part)
+      } else if !label.text.isEmpty {
+        onError(["message": "The model has no part called \"\(part)\" to put a label on."])
       }
+    }
+  }
+
+  private func draw(_ label: Label, on surface: SCNNode, called part: String) {
+    surface.isHidden = label.text.isEmpty
+    // Parts can share a geometry, and every label needs its own.
+    guard !label.text.isEmpty, let geometry = surface.geometry?.copy() as? SCNGeometry else {
       return
     }
-    surface.isHidden = name.isEmpty
-    guard !name.isEmpty else { return }
-
     let sides = surface.sides(in: pivot).sorted(by: >)
     let aspect = Double(sides[0] / max(sides[1], .ulpOfOne))
-    guard let mask = NameTexture.draw(name, style: nameStyle, aspect: aspect) else {
-      onError(["message": "The name could not be drawn."])
+    guard let mask = LabelTexture.draw(label, aspect: aspect) else {
+      onError(["message": "The label on \"\(part)\" could not be drawn."])
       return
     }
     let material = geometry.firstMaterial?.copy() as? SCNMaterial ?? SCNMaterial()
     material.lightingModel = .physicallyBased
-    material.diffuse.contents = nameStyle.color ?? .white
+    material.diffuse.contents = label.color ?? .white
     material.transparent.contents = mask
     material.transparencyMode = .aOne
     material.writesToDepthBuffer = false
     material.keepSharpWhenTilted()
     // Reflections are added even where a surface is transparent. Without skipping those pixels,
-    // they show up as a faint box around the name.
+    // they show up as a faint box around the text.
     material.shaderModifiers = [
       .fragment: "if (_output.color.a < 0.02) { discard_fragment(); }"
     ]
     geometry.materials = [material]
+    surface.geometry = geometry
   }
 
   // MARK: Every frame
@@ -206,14 +240,18 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     let pose = motion.pose
     frameIsStale = false
 
-    pivot.simdOrientation =
-      simd_quatf(angle: Float(pose.pitch), axis: [1, 0, 0])
-      * simd_quatf(angle: Float(pose.yaw), axis: [0, 1, 0])
-
     let rig = CameraRig(
       width: Double(modelSize.x), height: Double(modelSize.y), depth: Double(modelSize.z),
       aspect: bounds.height > 0 ? bounds.width / bounds.height : 1,
-      fill: fill, flatness: pose.flatness)
+      fill: fill, flatness: pose.flatness, scale: ownTransform.scale,
+      shift: ownTransform.distance / max(bounds.height, 1))
+    let turned =
+      simd_quatf(angle: Float(pose.pitch), axis: [1, 0, 0])
+      * simd_quatf(angle: Float(pose.yaw), axis: [0, 1, 0])
+    let unitsPerPoint = rig.viewHeight / max(bounds.height, 1)
+    pivot.simdTransform =
+      simd_float4x4(columns: ownTransform.columns(unitsPerPoint: unitsPerPoint))
+      * simd_float4x4(turned)
     cameraNode.simdPosition = [0, 0, Float(rig.distance)]
     camera.zNear = rig.near
     camera.zFar = rig.far
@@ -228,7 +266,7 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
 
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     guard recognizer === pan else { return super.gestureRecognizerShouldBegin(recognizer) }
-    guard model != nil, mode != .flat else { return false }
+    guard model != nil, motion.canDrag else { return false }
     // Leave mostly vertical drags to a scroll view around this one.
     let velocity = pan.velocity(in: self)
     return abs(velocity.x) > abs(velocity.y) || !isInsideVerticalScroll
@@ -268,6 +306,15 @@ final class SpecularView: ExpoView, UIGestureRecognizerDelegate {
     default:
       break
     }
+  }
+}
+
+extension simd_float4x4 {
+  fileprivate init(columns values: [Double]) {
+    let v = values.map(Float.init)
+    self.init(
+      [v[0], v[1], v[2], v[3]], [v[4], v[5], v[6], v[7]], [v[8], v[9], v[10], v[11]],
+      [v[12], v[13], v[14], v[15]])
   }
 }
 

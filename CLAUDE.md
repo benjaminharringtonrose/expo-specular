@@ -1,7 +1,7 @@
 # expo-specular
 
 Expo module with a native 3D view: SceneKit on iOS, Filament on Android. JavaScript sends the
-model, the name and the mode. Everything that moves runs natively.
+model, the labels and the mode. Everything that moves runs natively.
 
 ## Layout
 
@@ -9,10 +9,10 @@ model, the name and the mode. Everything that moves runs natively.
 | --- | --- |
 | `packages/expo-specular/src/` | The React component. Turns a `model` into a file on the device |
 | `.../ios/`, `.../android/` | The native views. `Core` and `core` are the same logic in Swift and Kotlin |
-| `.../fixtures/motion.json` | Recorded motion that both copies must match |
+| `.../fixtures/` | Recorded motion and transforms that both copies must match |
 | `.../native-tests/ios/` | Swift package that tests `ios/Core` on a Mac. Not published |
-| `example/` | Expo app with a debit card. Needs a development build |
-| `scripts/make-card.mjs` | Builds the card as `.glb` and `.usdz` |
+| `example/` | Expo app with a debit card, a monster and an atomic nucleus. Needs a development build |
+| `scripts/models/` | Builds the example's models as `.glb` and `.usdz`. Run `npm run models` |
 
 ## Commands
 
@@ -36,6 +36,8 @@ The example reads `build/`, so run `npm run build` after changing `src/`.
 - **Filament stays at 1.75.1** until Expo's Kotlin compiler can read Kotlin 2.4 libraries.
 - **Filament objects are only used on the main thread**, and destroyed in `SpecularView.destroy()`.
 - **The first `mode` is a starting point, not a transition.** It must not call `onTransitionEnd`.
+- **`modelTransform` goes to native code as it is.** Reanimated sets it on the UI thread, past
+  `SpecularView.tsx`, so anything JavaScript did to it first would be skipped.
 - **`flat` ends exactly at the front, without rounding errors**, because apps swap in a picture there.
 
 ## Style

@@ -56,6 +56,18 @@ final class MotionControllerTests: XCTestCase {
     XCTAssertEqual(motion.pose.pitch, 0, accuracy: 0.001)
   }
 
+  func testManualComesToRestAtTheFrontAndLeavesDragsToTheApp() {
+    let motion = MotionController(mode: .spinning)
+    _ = run(motion, seconds: 1.3)
+    motion.setMode(.manual)
+    XCTAssertEqual(run(motion, seconds: 4), 1)
+    XCTAssertTrue(motion.isResting)
+    XCTAssertEqual(cos(motion.pose.yaw), 1, accuracy: 1e-12)
+    XCTAssertEqual(motion.pose.pitch, 0)
+    XCTAssertEqual(motion.pose.flatness, 0)
+    XCTAssertFalse(motion.beginDrag())
+  }
+
   func testDraggingIsRefusedWhenFlat() {
     let motion = MotionController(mode: .flat)
     XCTAssertFalse(motion.beginDrag())
@@ -82,6 +94,35 @@ final class MotionControllerTests: XCTestCase {
     XCTAssertTrue(motion.isResting)
     _ = run(motion, seconds: 3)
     XCTAssertEqual(motion.pose, left)
+  }
+
+  func testGoesAllTheWayAroundWhenItStays() {
+    let motion = MotionController()
+    motion.staysPut = true
+    motion.beginDrag()
+    motion.drag(yaw: 7, pitch: 7)
+    motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
+    _ = run(motion, seconds: 1)
+    XCTAssertEqual(motion.pose, Pose(yaw: 7, pitch: 7, flatness: 0))
+
+    // The closest upright position is one whole turn further, not back at zero.
+    motion.setMode(.flat)
+    _ = motion.advance(by: 0.1)
+    XCTAssertEqual(motion.pose.pitch, 2 * .pi, accuracy: 7 - 2 * .pi)
+    XCTAssertEqual(run(motion, seconds: 4), 1)
+    XCTAssertEqual(motion.pose.pitch, 0)
+    XCTAssertEqual(cos(motion.pose.yaw), 1, accuracy: 1e-12)
+  }
+
+  func testAnUpsideDownModelStillFollowsTheFinger() {
+    let motion = MotionController()
+    motion.staysPut = true
+    motion.beginDrag()
+    motion.drag(yaw: 0, pitch: .pi)
+    motion.endDrag(yawVelocity: 0, pitchVelocity: 0)
+    motion.beginDrag()
+    motion.drag(yaw: 0.5, pitch: 0)
+    XCTAssertEqual(motion.pose.yaw, -0.5)
   }
 
   func testTurningStayOffReturnsWithoutAJump() {
