@@ -26,8 +26,7 @@ import { SpecularView } from 'expo-specular';
 ## Install
 
 > [!NOTE]
-> The first release on npm is coming soon. Until then, you can
-> [run the example app](https://github.com/benjaminharringtonrose/expo-specular/blob/main/CONTRIBUTING.md#running-the-example).
+> This is a beta. Props can still change before the first full release.
 
 ```sh
 npx expo install expo-specular expo-asset

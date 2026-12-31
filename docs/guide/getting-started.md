@@ -2,9 +2,8 @@
 
 This takes an empty Expo app to a card you can turn with your finger.
 
-::: warning Not on npm yet
-The first release is coming soon. Until then `expo-specular` can't be installed from npm. To try it
-today, run the [example app](https://github.com/benjaminharringtonrose/expo-specular/blob/main/CONTRIBUTING.md#running-the-example).
+::: info This is a beta
+Props can still change before the first full release.
 :::
 
 You need Expo SDK 58 or later. The library runs on iOS 16.4 or later and Android 7 or later. It has no
