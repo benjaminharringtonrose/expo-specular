@@ -43,6 +43,8 @@ card and put both files in `assets`:
 - [card.glb](https://github.com/benjaminharringtonrose/expo-specular/raw/main/example/assets/card.glb)
   for Android
 
+Give the two files of a model the same name. Then each platform only bundles the one it needs.
+
 [Making a model](./models) explains how to make your own.
 
 ## 4. Show it
