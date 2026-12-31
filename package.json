@@ -26,6 +26,7 @@
     "check:package": "npm run check:package -w expo-specular",
     "check": "npm run lint && npm run build && npm run typecheck && npm test && npm run check:package",
     "models": "node scripts/models/card.mjs && node scripts/models/monster.mjs && node scripts/models/nucleus.mjs",
+    "icon": "node scripts/icon.mjs",
     "docs": "npm run dev -w expo-specular-docs",
     "docs:build": "npm run build -w expo-specular-docs",
     "changeset": "changeset",

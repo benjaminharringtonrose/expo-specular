@@ -48,7 +48,8 @@ const examples: Record<ExampleName, Example> = {
 const modes: SpecularMode[] = ['idle', 'spinning', 'flat', 'manual'];
 const dragEnds = ['return', 'stay'] as const;
 
-export function Playground() {
+/** `onReady` is also called when the model can't be shown, so nobody waits for it forever. */
+export function Playground({ onReady }: { onReady: () => void }) {
   const [mode, setMode] = useState<SpecularMode>('idle');
   const [afterDrag, setAfterDrag] = useState<(typeof dragEnds)[number]>('return');
   const [example, setExample] = useState<ExampleName>('card');
@@ -77,8 +78,14 @@ export function Playground() {
             labels={field?.labels(texts[example])}
             mode={mode}
             afterDrag={afterDrag}
-            onLoad={() => setStatus('Ready')}
-            onError={({ message }) => setStatus(message)}
+            onLoad={() => {
+              setStatus('Ready');
+              onReady();
+            }}
+            onError={({ message }) => {
+              setStatus(message);
+              onReady();
+            }}
             onTransitionEnd={({ mode }) => setStatus(`Finished: ${mode}`)}
           />
         </View>
